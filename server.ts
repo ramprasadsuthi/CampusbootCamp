@@ -90,7 +90,15 @@ async function getJudge0LanguageId(language: string, endpoint: string, headers: 
   return id;
 }
 function prepareJudgeProgram(sourceCode: string, language: string, problemData: any, testCases: Array<{ input: string; expected?: string; hidden?: boolean }>) {
-  const problemId = problemData?.id;
+  // Assessment authors can edit a bundled question while its original ID stays
+  // the same. Apply a function-style harness only while both its identifying
+  // prompt fields still match the built-in problem; edited questions use their
+  // configured stdin/stdout format directly.
+  const problemId = Object.values(SAMPLE_CODING_PROBLEMS).find((bundledProblem: any) =>
+    bundledProblem.id === problemData?.id
+    && bundledProblem.title === problemData?.title
+    && bundledProblem.description === problemData?.description,
+  )?.id;
   const functionName = problemId === 'code-1' ? 'twoSum' : problemId === 'code-2' ? 'lengthOfLongestSubstring' : problemId === 'code-3' ? 'subarraySum' : null;
   if (!functionName) return { sourceCode, testCases };
   const languageKey = language.toLowerCase();
@@ -4485,6 +4493,10 @@ app.get('/api/assessments', requireWorkspacePermission('assessment.read_assigned
     if (auth.role === 'student') {
       const [attempts]: any = await pool.execute(
         `SELECT s.assessmentId, COUNT(*) AS attemptCount, MAX(s.submittedAt) AS lastSubmittedAt,
+           (SELECT MAX(best.percentage) FROM Submissions best
+            WHERE best.workspaceId = s.workspaceId AND best.studentId = s.studentId AND best.assessmentId = s.assessmentId
+              AND (best.resultReleased = 1 OR (best.gradingStatus <> 'pending_review'
+                AND a.resultReleasePolicy = 'after_due' AND a.dueAt IS NOT NULL AND a.dueAt <= UTC_TIMESTAMP()))) AS bestPercentage,
            (SELECT latest.percentage FROM Submissions latest
             WHERE latest.workspaceId = s.workspaceId AND latest.studentId = s.studentId AND latest.assessmentId = s.assessmentId
               AND (latest.resultReleased = 1 OR (latest.gradingStatus <> 'pending_review'
@@ -4508,6 +4520,7 @@ app.get('/api/assessments', requireWorkspacePermission('assessment.read_assigned
         studentStatus: auth.role === 'student' ? (attempt ? 'submitted' : 'not_started') : undefined,
         studentAttemptCount: attempt ? Number(attempt.attemptCount) : 0,
         studentLastSubmittedAt: attempt?.lastSubmittedAt || null,
+        studentBestPercentage: attempt?.bestPercentage == null ? null : Number(attempt.bestPercentage),
         studentLatestPercentage: attempt?.latestGradingStatus === 'pending_review' || attempt?.latestPercentage == null
           ? null : Number(attempt.latestPercentage),
         studentLatestGradingStatus: attempt?.latestGradingStatus || null,
@@ -5480,7 +5493,9 @@ app.get('/api/ai/predictions/pending', requireWorkspacePermission('students.upda
     const [rows]: any = await pool.execute(
       `SELECT p.id AS eventId, p.studentId, u.name AS studentName, p.readinessScore, p.predictedTier,
               p.targetCompany, p.modelVersion, p.createdAt
-       FROM ReadinessPredictionEvents p JOIN Users u ON u.id = p.studentId AND u.workspaceId = p.workspaceId
+       FROM ReadinessPredictionEvents p
+       JOIN WorkspaceMemberships wm ON wm.workspaceId = p.workspaceId AND wm.userId = p.studentId AND wm.role = 'student' AND wm.status = 'active'
+       JOIN Users u ON u.id = p.studentId
        WHERE p.workspaceId = ? AND p.actualOutcome IS NULL ORDER BY p.createdAt DESC LIMIT 100`, [auth.workspaceId],
     );
     res.json(rows);
@@ -5617,10 +5632,13 @@ app.post('/api/code/run', requireWorkspacePermission('code.execute'), async (req
           return res.status(403).json({ error: 'This assessment is not currently available.' });
         }
         const [memberships]: any = await pool.execute(
-          `SELECT 1 FROM Users u LEFT JOIN Batches b ON b.workspaceId = u.workspaceId AND b.id = ?
-           WHERE u.id = ? AND u.workspaceId = ? AND u.role = 'student' AND u.status = 'active'
-             AND ((? IS NULL AND u.batchId IS NOT NULL) OR (? IS NOT NULL AND u.batchId = b.id)) LIMIT 1`,
-          [assessment.batchId, auth.userId, auth.workspaceId, assessment.batchId, assessment.batchId],
+          `SELECT 1
+           FROM WorkspaceMemberships wm
+           JOIN WorkspaceStudentProfiles sp ON sp.workspaceId = wm.workspaceId AND sp.userId = wm.userId
+           LEFT JOIN Batches b ON b.workspaceId = wm.workspaceId AND b.id = ? AND b.isArchived = 0
+           WHERE wm.workspaceId = ? AND wm.userId = ? AND wm.role = 'student' AND wm.status = 'active'
+             AND ((? IS NULL AND sp.batchId IS NOT NULL) OR (? IS NOT NULL AND sp.batchId = b.id)) LIMIT 1`,
+          [assessment.batchId, auth.workspaceId, auth.userId, assessment.batchId, assessment.batchId],
         );
         if (!memberships.length) return res.status(403).json({ error: 'You are not assigned to this assessment.' });
       }

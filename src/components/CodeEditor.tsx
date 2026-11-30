@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Play,
   Send,
@@ -45,6 +45,15 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
   const [useCustomInput, setUseCustomInput] = useState<boolean>(false);
   const [executionResult, setExecutionResult] = useState<any>(null);
   const [executionError, setExecutionError] = useState('');
+
+  // AssessmentPlayer reuses this component as the student navigates questions.
+  // Reset the editor whenever its problem/template changes so code from the
+  // previous question cannot appear under the next question's prompt.
+  useEffect(() => {
+    setCode(problem.templates[language] || problem.templates.python || '');
+    setExecutionResult(null);
+    setExecutionError('');
+  }, [problem.id, problem.templates, language]);
 
   // Switch problem
   const handleProblemChange = (key: string) => {

@@ -148,6 +148,7 @@ export interface Assessment {
   studentStatus?: 'not_started' | 'submitted';
   studentAttemptCount?: number;
   studentLastSubmittedAt?: string | null;
+  studentBestPercentage?: number | null;
   studentLatestPercentage?: number | null;
   studentLatestGradingStatus?: 'auto_graded' | 'pending_review' | 'reviewed' | null;
   studentLatestResultReleased?: boolean;

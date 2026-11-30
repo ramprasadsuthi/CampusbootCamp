@@ -55,6 +55,8 @@ export const AssessmentPlayer: React.FC<AssessmentPlayerProps> = ({
   const [submissionError, setSubmissionError] = useState('');
   const [finalPercent, setFinalPercent] = useState<number | null>(null);
   const [awaitingReview, setAwaitingReview] = useState(false);
+  const [attemptNumber, setAttemptNumber] = useState<number | null>(null);
+  const [bestPercentage, setBestPercentage] = useState<number | null>(assessment.studentBestPercentage ?? null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [showSubmitModal, setShowSubmitModal] = useState<boolean>(false);
   const [timeLeftSeconds, setTimeLeftSeconds] = useState<number>(assessment.durationMinutes * 60);
@@ -154,6 +156,10 @@ export const AssessmentPlayer: React.FC<AssessmentPlayerProps> = ({
       const savedAttempt = await submitWorkspaceAssessment(assessment.id, { requestId: submissionRequestId, assessmentVersion: assessment.currentVersion || 1, answers, codingAnswers, timeSpentSeconds });
       const score = savedAttempt.percentage ?? calculatedPercent;
       const needsReview = savedAttempt.gradingStatus === 'pending_review' || !savedAttempt.resultReleased;
+      setAttemptNumber(savedAttempt.attemptNumber);
+      if (savedAttempt.resultReleased) {
+        setBestPercentage(Math.max(assessment.studentBestPercentage ?? 0, score));
+      }
       setAwaitingReview(needsReview);
       setFinalPercent(needsReview ? null : score);
       setElapsedSeconds(savedAttempt.timeSpentSeconds);
@@ -161,7 +167,7 @@ export const AssessmentPlayer: React.FC<AssessmentPlayerProps> = ({
       if (!needsReview && savedAttempt.passed) {
         try { confetti({ particleCount: 80, spread: 70, origin: { y: 0.6 } }); } catch {}
       }
-      if (!needsReview) onAssessmentCompleted?.(score);
+      onAssessmentCompleted?.(score);
       if (needsReview) {
         setAiPlan('Your attempt is saved. A trainer will review the coding responses and release your final score and feedback.');
         return;
@@ -214,6 +220,7 @@ export const AssessmentPlayer: React.FC<AssessmentPlayerProps> = ({
               {awaitingReview ? 'Attempt Submitted · Review Pending' : 'Assessment Completed Successfully!'}
             </h1>
             <p className="text-sm text-slate-500 mt-1">{assessment.title}</p>
+            <p className="mt-2 text-xs font-semibold text-slate-500">Attempt {attemptNumber ?? assessment.studentAttemptCount ?? 1}{assessment.maxAttempts ? ` of ${assessment.maxAttempts}` : ''} · Best result: {bestPercentage == null ? (awaitingReview ? 'Pending trainer review' : '—') : `${Math.round(bestPercentage)}%`}</p>
           </div>
 
           {/* Score metrics */}
