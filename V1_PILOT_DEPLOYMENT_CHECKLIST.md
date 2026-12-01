@@ -64,6 +64,9 @@ Set these in the host's secret/configuration manager. Never store actual secret 
   npm run db:migrate-auth
   npm run db:migrate-billing
   npm run db:migrate-email
+  npm run db:migrate-workspace-names
+  npm run db:migrate-curriculum-material-control
+  npm run db:migrate-curriculum-material-visibility
   ```
 
   Billing and email migrations are additive and may be applied even if those features are not enabled; confirm migration completion in the schema migration ledger. Do not run demo seed data in the live pilot database.

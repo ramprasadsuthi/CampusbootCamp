@@ -446,6 +446,7 @@ export default function App() {
             completedDayNumbers={completedCurriculumDays}
             canTrackProgress={currentRole === 'student'}
             canManageMaterials={currentRole === 'admin'}
+            canAddMaterials={workspaceSettings.allowCollegeMaterialAdds}
             onProgressRefresh={refreshCurriculumProgress}
             curriculumProgressLoading={curriculumProgressLoading}
             curriculumProgressError={curriculumProgressError}

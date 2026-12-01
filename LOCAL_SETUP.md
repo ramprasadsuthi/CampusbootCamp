@@ -12,7 +12,12 @@ Stages 3 and 4 add local authentication, college workspace boundaries, and persi
    npm run db:migrate-auth
    npm run db:migrate-billing
    npm run db:migrate-email
+   npm run db:migrate-workspace-names
+   npm run db:migrate-curriculum-material-control
+   npm run db:migrate-curriculum-material-visibility
    ```
+
+   The workspace-name migration enforces case-insensitive uniqueness. If it reports existing duplicate names, rename the listed workspaces before rerunning it.
 
    The migration creates workspace student profiles, trainer assignments, per-student curriculum progress, learning-material catalog and student material progress, workspace subscription and AI usage records, adds workspace ownership to batches, assessments, submissions, and interview records, creates workspace interview panelists, linked panelist accounts and schedule-linked evaluations, personal in-app notifications, platform-admin identity/session/invitation/audit tables, and workspace lifecycle states. It also copies the sample assessment catalog into each existing workspace. A `SchemaMigrations` ledger records completed versions and checksums of the executed migration bundles, and a MySQL advisory lock prevents concurrent migration runs. Applied migration versions are immutable; future schema changes must use a new version. The migration is safe to rerun and does not remove existing records. If a multi-workspace database has unscoped batches, notifications, assessments, submissions, or interview records, it stops before altering application tables so those rows can be assigned explicitly.
 

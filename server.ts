@@ -1984,7 +1984,7 @@ app.get('/api/platform/workspaces', requirePlatformPermission('platform.operatio
 app.get('/api/platform/workspaces/:id', requirePlatformPermission('platform.operations.read'), async (req, res) => {
   try {
     const [rows]: any = await pool.execute(
-      `SELECT w.id, w.name, w.slug, w.lifecycleStatus, w.statusReason,
+      `SELECT w.id, w.name, w.slug, w.lifecycleStatus, w.statusReason, w.allowCollegeMaterialAdds,
               DATE_FORMAT(w.createdAt, '%Y-%m-%d %H:%i:%s') AS createdAt,
               DATE_FORMAT(w.lifecycleUpdatedAt, '%Y-%m-%d %H:%i:%s') AS lifecycleUpdatedAt,
               s.planId, s.status AS subscriptionStatus, s.billingInterval, s.currency, s.internalNote,
@@ -2051,6 +2051,32 @@ app.get('/api/platform/workspaces/:id', requirePlatformPermission('platform.oper
   }
 });
 
+app.patch('/api/platform/workspaces/:id/curriculum-materials', requirePlatformPermission('platform.workspaces.manage'), async (req, res) => {
+  const admin = (req as PlatformAuthenticatedRequest).platformAuth!;
+  const enabled = req.body?.enabled;
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+  if (typeof enabled !== 'boolean' || reason.length < 5 || reason.length > 1000) return res.status(400).json({ error: 'Choose enabled or disabled and provide a reason of at least five characters.' });
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [rows]: any = await connection.execute('SELECT id, name, allowCollegeMaterialAdds FROM Workspaces WHERE id = ? LIMIT 1 FOR UPDATE', [req.params.id]);
+    if (!rows.length) { await connection.rollback(); return res.status(404).json({ error: 'College workspace not found.' }); }
+    const before = { allowCollegeMaterialAdds: Number(rows[0].allowCollegeMaterialAdds) === 1 };
+    const after = { allowCollegeMaterialAdds: enabled };
+    if (before.allowCollegeMaterialAdds !== enabled) {
+      await connection.execute('UPDATE Workspaces SET allowCollegeMaterialAdds = ? WHERE id = ?', [enabled ? 1 : 0, req.params.id]);
+      await connection.execute('INSERT INTO PlatformAuditEvents (id, platformAdminId, action, targetType, targetId, reason, beforeJson, afterJson) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [randomUUID(), admin.platformAdminId, enabled ? 'workspace.curriculum_material_adds_enabled' : 'workspace.curriculum_material_adds_disabled', 'workspace', req.params.id, reason, JSON.stringify(before), JSON.stringify(after)]);
+    }
+    await connection.commit();
+    res.json({ success: true, ...after });
+  } catch (error) {
+    await connection.rollback();
+    console.error('Platform curriculum material access update failed:', error);
+    res.status(500).json({ error: 'Could not update college curriculum material access.' });
+  } finally { connection.release(); }
+});
+
 app.post('/api/platform/workspaces', requirePlatformPermission('platform.workspaces.manage'), async (req, res) => {
   const admin = (req as PlatformAuthenticatedRequest).platformAuth!;
   const { name, adminName, adminEmail } = req.body || {};
@@ -2062,6 +2088,13 @@ app.post('/api/platform/workspaces', requirePlatformPermission('platform.workspa
     await connection.beginTransaction();
     const id = randomUUID();
     const collegeName = name.trim();
+    const [existingNames]: any = await connection.execute(
+      'SELECT id FROM Workspaces WHERE name = ? LIMIT 1 FOR UPDATE', [collegeName],
+    );
+    if (existingNames.length) {
+      await connection.rollback();
+      return res.status(409).json({ error: 'A college workspace with this name already exists. Workspace names must be unique.' });
+    }
     const slug = `${collegeName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 140) || 'college'}-${id.slice(0, 8)}`;
     await connection.execute("INSERT INTO Workspaces (id, name, slug, lifecycleStatus) VALUES (?, ?, ?, 'onboarding')", [id, collegeName, slug]);
     await ensureWorkspaceSubscription(connection, id);
@@ -2079,7 +2112,11 @@ app.post('/api/platform/workspaces', requirePlatformPermission('platform.workspa
   } catch (error: any) {
     await connection.rollback();
     console.error('Platform workspace creation failed:', error);
-    res.status(500).json({ error: error?.code === 'ER_DUP_ENTRY' ? 'This workspace name or administrator email is already in use.' : 'Could not create this workspace.' });
+    if (error?.code === 'ER_DUP_ENTRY' && String(error?.message || '').includes('uq_workspaces_name')) {
+      return res.status(409).json({ error: 'A college workspace with this name already exists. Workspace names must be unique.' });
+    }
+    if (error?.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'The workspace name or administrator email is already in use.' });
+    res.status(500).json({ error: 'Could not create this workspace.' });
   } finally { connection.release(); }
 });
 
@@ -2714,8 +2751,9 @@ app.get('/api/workspace/settings', requireWorkspacePermission('workspace.configu
   const auth = (req as AuthenticatedRequest).auth!;
   try {
     const [rows]: any = await pool.execute('SELECT settingsJson FROM WorkspaceSettings WHERE workspaceId = ? LIMIT 1', [auth.workspaceId]);
+    const [[workspace]]: any = await pool.execute('SELECT allowCollegeMaterialAdds FROM Workspaces WHERE id = ? LIMIT 1', [auth.workspaceId]);
     const stored = rows[0] ? JSON.parse(rows[0].settingsJson) : {};
-    res.json({ settings: { ...DEFAULT_WORKSPACE_SETTINGS, ...stored } satisfies WorkspaceSettings });
+    res.json({ settings: { ...DEFAULT_WORKSPACE_SETTINGS, ...stored, allowCollegeMaterialAdds: Number(workspace?.allowCollegeMaterialAdds) === 1 } satisfies WorkspaceSettings });
   } catch (error) {
     console.error('Workspace settings query failed:', error);
     res.status(500).json({ error: 'Could not load workspace settings.' });
@@ -3715,7 +3753,7 @@ async function reconcileCurriculumDayCompletion(workspaceId: string, studentUser
      FROM WorkspaceCurriculumMaterials m
      LEFT JOIN WorkspaceCurriculumMaterialProgress p
        ON p.workspaceId = m.workspaceId AND p.materialId = m.id AND p.studentUserId = ?
-     WHERE m.workspaceId = ? AND m.dayNumber = ? AND m.isRequired = 1 AND m.isArchived = 0`,
+     WHERE m.workspaceId = ? AND m.dayNumber = ? AND m.isRequired = 1 AND m.isArchived = 0 AND m.isHidden = 0`,
     [studentUserId, workspaceId, dayNumber],
   );
   const [[passedAttempt]]: any = await pool.execute(
@@ -3745,7 +3783,7 @@ async function reconcileAllCurriculumProgress(workspaceId: string, studentUserId
      FROM WorkspaceCurriculumMaterials m
      LEFT JOIN WorkspaceCurriculumMaterialProgress p
        ON p.workspaceId = m.workspaceId AND p.materialId = m.id AND p.studentUserId = ?
-     WHERE m.workspaceId = ? AND m.isRequired = 1 AND m.isArchived = 0
+     WHERE m.workspaceId = ? AND m.isRequired = 1 AND m.isArchived = 0 AND m.isHidden = 0
      GROUP BY m.dayNumber`,
     [studentUserId, workspaceId],
   );
@@ -3785,6 +3823,21 @@ async function reconcileAllCurriculumProgress(workspaceId: string, studentUserId
     );
   }
   return completedDays;
+}
+
+async function updateCurriculumMaterialVisibility(workspaceId: string, actorUserId: string, materialId: string, isHidden: boolean) {
+  const [rows]: any = await pool.execute('SELECT dayNumber, isHidden FROM WorkspaceCurriculumMaterials WHERE id = ? AND workspaceId = ? AND isArchived = 0 LIMIT 1', [materialId, workspaceId]);
+  if (!rows.length) return null;
+  const dayNumber = Number(rows[0].dayNumber);
+  const wasHidden = Number(rows[0].isHidden) === 1;
+  if (wasHidden !== isHidden) {
+    await pool.execute('UPDATE WorkspaceCurriculumMaterials SET isHidden = ? WHERE id = ? AND workspaceId = ?', [isHidden ? 1 : 0, materialId, workspaceId]);
+    await pool.execute('INSERT INTO WorkspaceAuditEvents (id, workspaceId, actorUserId, action, detailsJson) VALUES (?, ?, ?, ?, ?)',
+      [randomUUID(), workspaceId, actorUserId, isHidden ? 'curriculum.material_hidden' : 'curriculum.material_unhidden', JSON.stringify({ materialId, dayNumber })]);
+    const [students]: any = await pool.execute("SELECT userId FROM WorkspaceMemberships WHERE workspaceId = ? AND role = 'student'", [workspaceId]);
+    for (const student of students) await reconcileCurriculumDayCompletion(workspaceId, student.userId, dayNumber);
+  }
+  return { dayNumber, isHidden };
 }
 
 app.get('/api/curriculum/progress', requireWorkspacePermission('curriculum.read_own'), async (req, res) => {
@@ -3892,16 +3945,16 @@ app.get('/api/curriculum/materials', requireWorkspacePermission('curriculum.read
   try {
     const [rows]: any = await pool.execute(
       `SELECT m.id, m.dayNumber, m.title, m.materialType, m.contentUrl, m.contentText, m.contentFormat,
-              m.position, m.isRequired, m.createdAt, m.updatedAt,
+              m.position, m.isRequired, m.isHidden, m.createdAt, m.updatedAt,
               p.status AS progressStatus, p.videoPositionSeconds, p.completedAt
        FROM WorkspaceCurriculumMaterials m
        LEFT JOIN WorkspaceCurriculumMaterialProgress p
          ON p.workspaceId = m.workspaceId AND p.materialId = m.id AND p.studentUserId = ?
-       WHERE m.workspaceId = ? AND m.dayNumber = ? AND m.isArchived = 0
+       WHERE m.workspaceId = ? AND m.dayNumber = ? AND m.isArchived = 0 AND (m.isHidden = 0 OR ? <> 'student')
        ORDER BY m.position, m.createdAt, m.title`,
-      [auth.role === 'student' ? auth.userId : null, auth.workspaceId, dayNumber],
+      [auth.role === 'student' ? auth.userId : null, auth.workspaceId, dayNumber, auth.role],
     );
-    res.json(rows.map((row: any) => ({ ...row, isRequired: Boolean(row.isRequired), progressStatus: row.progressStatus || 'not_started' })));
+    res.json(rows.map((row: any) => ({ ...row, isRequired: Boolean(row.isRequired), isHidden: Boolean(row.isHidden), progressStatus: row.progressStatus || 'not_started' })));
   } catch (error) {
     console.error('Curriculum materials query failed:', error);
     res.status(500).json({ error: `Could not load Day ${dayNumber} learning materials. Apply the latest database migration and retry.` });
@@ -3928,6 +3981,8 @@ app.post('/api/curriculum/materials', requireWorkspacePermission('curriculum.man
     return res.status(400).json({ error: 'Choose a curriculum day, enter a title, and provide lesson text or a valid video/PDF URL.' });
   }
   try {
+    const [[workspace]]: any = await pool.execute('SELECT allowCollegeMaterialAdds FROM Workspaces WHERE id = ? LIMIT 1', [auth.workspaceId]);
+    if (Number(workspace?.allowCollegeMaterialAdds) !== 1) return res.status(403).json({ code: 'PLATFORM_FEATURE_DISABLED', error: 'Adding college-specific curriculum materials is disabled by the TalentEdge platform administrator.' });
     const id = randomUUID();
     const [[positionRow]]: any = await pool.execute('SELECT COALESCE(MAX(position), -1) + 1 AS nextPosition FROM WorkspaceCurriculumMaterials WHERE workspaceId = ? AND dayNumber = ?', [auth.workspaceId, curriculumDayNumber]);
     await pool.execute(
@@ -3947,6 +4002,7 @@ app.post('/api/curriculum/materials', requireWorkspacePermission('curriculum.man
 
 app.patch('/api/curriculum/materials/:id', requireWorkspacePermission('curriculum.manage_workspace'), async (req, res) => {
   const auth = (req as AuthenticatedRequest).auth!;
+  if (auth.role === 'college_admin') return res.status(403).json({ code: 'PILOT_MATERIAL_EDIT_DISABLED', error: 'College administrators cannot edit curriculum materials during the pilot. Use Hide or Unhide to control student visibility.' });
   const { title, materialType, contentUrl, contentText, contentFormat, isRequired } = req.body || {};
   try {
     const [existingRows]: any = await pool.execute('SELECT * FROM WorkspaceCurriculumMaterials WHERE id = ? AND workspaceId = ? LIMIT 1', [req.params.id, auth.workspaceId]);
@@ -3983,18 +4039,30 @@ app.patch('/api/curriculum/materials/:id', requireWorkspacePermission('curriculu
   }
 });
 
+app.patch('/api/curriculum/materials/:id/visibility', requireWorkspacePermission('curriculum.manage_workspace'), async (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  const isHidden = req.body?.isHidden;
+  if (typeof isHidden !== 'boolean') return res.status(400).json({ error: 'Choose whether this learning material should be hidden.' });
+  try {
+    const result = await updateCurriculumMaterialVisibility(auth.workspaceId, auth.userId, req.params.id, isHidden);
+    if (!result) return res.status(404).json({ error: 'Learning material not found.' });
+    res.json({ success: true, isHidden: result.isHidden });
+  } catch (error) {
+    console.error('Curriculum material visibility update failed:', error);
+    res.status(500).json({ error: 'Could not update this learning material visibility.' });
+  }
+});
+
+// Retain old clients safely: legacy DELETE requests hide the material without deleting it.
 app.delete('/api/curriculum/materials/:id', requireWorkspacePermission('curriculum.manage_workspace'), async (req, res) => {
   const auth = (req as AuthenticatedRequest).auth!;
   try {
-    const [rows]: any = await pool.execute('SELECT dayNumber FROM WorkspaceCurriculumMaterials WHERE id = ? AND workspaceId = ? LIMIT 1', [req.params.id, auth.workspaceId]);
-    if (!rows.length) return res.status(404).json({ error: 'Learning material not found.' });
-    await pool.execute('DELETE FROM WorkspaceCurriculumMaterials WHERE id = ? AND workspaceId = ?', [req.params.id, auth.workspaceId]);
-    await pool.execute('INSERT INTO WorkspaceAuditEvents (id, workspaceId, actorUserId, action, detailsJson) VALUES (?, ?, ?, ?, ?)',
-      [randomUUID(), auth.workspaceId, auth.userId, 'curriculum.material_deleted', JSON.stringify({ materialId: req.params.id, dayNumber: rows[0].dayNumber })]);
-    res.json({ success: true });
+    const result = await updateCurriculumMaterialVisibility(auth.workspaceId, auth.userId, req.params.id, true);
+    if (!result) return res.status(404).json({ error: 'Learning material not found.' });
+    res.json({ success: true, isHidden: true });
   } catch (error) {
-    console.error('Curriculum material deletion failed:', error);
-    res.status(500).json({ error: 'Could not delete this learning material.' });
+    console.error('Legacy curriculum material remove request failed:', error);
+    res.status(500).json({ error: 'Could not hide this learning material.' });
   }
 });
 

@@ -1,6 +1,7 @@
 import React, { FormEvent, useEffect, useState } from 'react';
+import { SharedContentLibrary } from './SharedContentLibrary';
 import { Activity, AlertTriangle, ArrowLeft, ArrowUpRight, Building2, CheckCircle2, Copy, CreditCard, LoaderCircle, LogOut, Plus, Search, Shield, ShieldCheck, Users } from 'lucide-react';
-import { acceptCollegeAdminInvite, acceptPlatformAdminInvite, applySharedContent, completePlatformMfaReset, createPlatformAdminInvitation, createPlatformWorkspace, createSharedContentDraft, getCollegeAdminInvite, getPlatformAdminInvite, getPlatformAdmins, getPlatformAuditEvents, getPlatformMfaReset, getPlatformOverview, getPlatformPlans, getPlatformSession, getPlatformSubscriptionHistory, getPlatformWorkspace, getPlatformWorkspaces, getSharedContentApplications, getSharedContentRollout, getSharedContentVersion, getSharedContentVersions, inviteWorkspaceAdmin, platformLogin, platformLogout, publishSharedContent, requestPlatformMfaReset, resendWorkspaceAdminInvitation, revokeWorkspaceAdminInvitation, rollbackSharedContent, savePlatformPlan, saveSharedContentDraft, setPlatformAdminStatus, setPlatformWorkspaceStatus, updatePlatformWorkspaceSubscription, SharedContentApplication, SharedContentRollout, SharedMaterialDraft, SharedContentVersion, PlatformPlan, PlatformSubscriptionChange } from '../services/platformAdmin';
+import { acceptCollegeAdminInvite, acceptPlatformAdminInvite, applySharedContent, completePlatformMfaReset, createPlatformAdminInvitation, createPlatformWorkspace, createSharedContentDraft, getCollegeAdminInvite, getPlatformAdminInvite, getPlatformAdmins, getPlatformAuditEvents, getPlatformMfaReset, getPlatformOverview, getPlatformPlans, getPlatformSession, getPlatformSubscriptionHistory, getPlatformWorkspace, getPlatformWorkspaces, getSharedContentApplications, getSharedContentRollout, getSharedContentVersion, getSharedContentVersions, inviteWorkspaceAdmin, platformLogin, platformLogout, publishSharedContent, requestPlatformMfaReset, resendWorkspaceAdminInvitation, revokeWorkspaceAdminInvitation, rollbackSharedContent, savePlatformPlan, saveSharedContentDraft, setPlatformAdminStatus, setPlatformWorkspaceStatus, setPlatformWorkspaceCurriculumMaterials, updatePlatformWorkspaceSubscription, SharedContentApplication, SharedContentRollout, SharedMaterialDraft, SharedContentVersion, PlatformPlan, PlatformSubscriptionChange } from '../services/platformAdmin';
 import { PlatformWorkspace } from '../services/platformAdmin';
 
 type PlatformUser = { id: string; name: string; email: string };
@@ -94,6 +95,20 @@ export const PlatformAdminApp: React.FC = () => {
     catch (err) { setError(err instanceof Error ? err.message : 'Could not update the workspace.'); }
   };
 
+  const changeWorkspaceMaterialAccess = async (enabled: boolean) => {
+    if (!workspaceDetail) return;
+    const action = enabled ? 'enable' : 'disable';
+    const reason = window.prompt(`Reason to ${action} college-added curriculum materials for ${workspaceDetail.name} (required):`) || '';
+    if (reason.trim().length < 5) { setError('Enter a reason of at least five characters.'); return; }
+    setError(''); setNotice('');
+    try {
+      await setPlatformWorkspaceCurriculumMaterials(workspaceDetail.id, enabled, reason);
+      setWorkspaceDetail(await getPlatformWorkspace(workspaceDetail.id));
+      await loadConsole();
+      setNotice(`College-added curriculum materials ${enabled ? 'enabled' : 'disabled'} for ${workspaceDetail.name}.`);
+    } catch (err) { setError(err instanceof Error ? err.message : 'Could not update college material access.'); }
+  };
+
   const changeWorkspaceSubscription = async (payload: { planId: PlatformPlan['id']; status: string; currentPeriodStart: string | null; currentPeriodEnd: string | null; internalNote: string; reason: string }) => {
     if (!workspaceDetail) return;
     await updatePlatformWorkspaceSubscription(workspaceDetail.id, payload);
@@ -104,8 +119,8 @@ export const PlatformAdminApp: React.FC = () => {
 
   const createWorkspace = async (data: { name: string; adminName: string; adminEmail: string }) => {
     setBusy(true); setError(''); setNotice(''); setInviteLink('');
-    try { const created = await createPlatformWorkspace(data); setInviteLink(created.inviteUrl); setNotice('Workspace created in onboarding. Copy the first administrator invitation link and send it through your approved channel.'); await loadConsole(); }
-    catch (err) { setError(err instanceof Error ? err.message : 'Could not create workspace.'); }
+    try { const created = await createPlatformWorkspace({ ...data, name: data.name.trim() }); setInviteLink(created.inviteUrl); setNotice('Workspace created in onboarding. Copy the first administrator invitation link and send it through your approved channel.'); await loadConsole(); return true; }
+    catch (err) { setError(err instanceof Error ? err.message : 'Could not create workspace.'); return false; }
     finally { setBusy(false); }
   };
 
@@ -171,7 +186,7 @@ export const PlatformAdminApp: React.FC = () => {
         {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}<button className="ml-3 font-bold" onClick={() => setError('')}>Dismiss</button></p>}
         {notice && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p>}
         {inviteLink && <div className="flex flex-col gap-2 rounded-xl border border-indigo-200 bg-white p-4 sm:flex-row sm:items-center"><input readOnly value={inviteLink} className={`${inputClass} min-w-0 flex-1 text-xs`}/><button onClick={() => navigator.clipboard.writeText(inviteLink).then(() => setNotice('Invitation link copied.'))} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white"><Copy size={14}/>Copy invite link</button></div>}
-        {workspaceDetail ? <WorkspaceDetail detail={workspaceDetail} onBack={() => setWorkspaceDetail(null)} onStatus={changeWorkspaceStatus} onInviteAdmin={inviteWorkspaceAdminLink} onResendInvite={resendWorkspaceInvite} onRevokeInvite={revokeWorkspaceInvite} onSubscriptionSave={changeWorkspaceSubscription}/> : activePage === 'plans' ? <PlanCatalogPage/> : activePage === 'subscriptions' ? <SubscriptionHistoryPage/> : activePage === 'overview' ? <>
+        {workspaceDetail ? <WorkspaceDetail detail={workspaceDetail} onBack={() => setWorkspaceDetail(null)} onStatus={changeWorkspaceStatus} onMaterialAccess={changeWorkspaceMaterialAccess} onInviteAdmin={inviteWorkspaceAdminLink} onResendInvite={resendWorkspaceInvite} onRevokeInvite={revokeWorkspaceInvite} onSubscriptionSave={changeWorkspaceSubscription}/> : activePage === 'plans' ? <PlanCatalogPage/> : activePage === 'subscriptions' ? <SubscriptionHistoryPage/> : activePage === 'overview' ? <>
           <div><p className="text-xs font-bold uppercase tracking-widest text-indigo-600">Platform overview</p><h1 className="mt-1 text-2xl font-extrabold">College workspaces</h1><p className="mt-1 text-sm text-slate-500">Operational overview across all colleges. Student-level records are not exposed here.</p></div>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{[['Total colleges',overview?.totalWorkspaces],['Active',overview?.activeWorkspaces],['Onboarding',overview?.onboardingWorkspaces],['Suspended',overview?.suspendedWorkspaces]].map(([label,value]) => <Metric key={String(label)} label={String(label)} value={value ?? '…'} icon={<Building2 size={18}/>}/>)}<Metric label="Archived" value={overview?.archivedWorkspaces ?? '…'} icon={<Building2 size={18}/>}/><Metric label="Created in last 30 days" value={overview?.createdLast30Days ?? '…'} icon={<Activity size={18}/>}/><Metric label="Active students across colleges" value={overview?.activeStudents ?? '…'} icon={<Users size={18}/>}/></div>
           <OperationalAlerts alerts={overview?.alerts || []} summary={overview?.alertSummary} onOpen={openWorkspace}/>
@@ -183,11 +198,11 @@ export const PlatformAdminApp: React.FC = () => {
   </div>;
 };
 
-const WorkspaceDirectory: React.FC<{ rows: PlatformWorkspace[]; query: string; setQuery: (value: string) => void; status: string; setStatus: (value: string) => void; onOpen: (id: string) => void; onCreate: (data: { name: string; adminName: string; adminEmail: string }) => void; busy: boolean }> = ({ rows, query, setQuery, status, setStatus, onOpen, onCreate, busy }) => {
+const WorkspaceDirectory: React.FC<{ rows: PlatformWorkspace[]; query: string; setQuery: (value: string) => void; status: string; setStatus: (value: string) => void; onOpen: (id: string) => void; onCreate: (data: { name: string; adminName: string; adminEmail: string }) => Promise<boolean>; busy: boolean }> = ({ rows, query, setQuery, status, setStatus, onOpen, onCreate, busy }) => {
   const [showCreate, setShowCreate] = useState(false);
   const [name, setName] = useState(''); const [adminName, setAdminName] = useState(''); const [adminEmail, setAdminEmail] = useState('');
   return <section className="space-y-4 rounded-2xl bg-white p-5 shadow-sm"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-widest text-indigo-600">Directory</p><h2 className="mt-1 text-xl font-extrabold">College workspaces</h2></div><button onClick={() => setShowCreate((value) => !value)} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-bold text-white"><Plus size={15}/>Provision college</button></div>
-    {showCreate && <form onSubmit={(event) => { event.preventDefault(); onCreate({ name, adminName, adminEmail }); setShowCreate(false); }} className="grid gap-3 rounded-xl border border-indigo-100 bg-indigo-50/50 p-4 sm:grid-cols-2"><label className="text-xs font-bold">College name<input required minLength={2} value={name} onChange={(event) => setName(event.target.value)} className={`${inputClass} mt-1`}/></label><label className="text-xs font-bold">Initial admin name<input required minLength={2} value={adminName} onChange={(event) => setAdminName(event.target.value)} className={`${inputClass} mt-1`}/></label><label className="text-xs font-bold sm:col-span-2">Initial admin email<input required type="email" value={adminEmail} onChange={(event) => setAdminEmail(event.target.value)} className={`${inputClass} mt-1`}/></label><p className="text-xs text-slate-500 sm:col-span-2">Creates an onboarding workspace with the Pilot planning tier. The first-admin invitation link is shown after creation; deliver it out of band.</p><button disabled={busy} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Create onboarding workspace</button></form>}
+    {showCreate && <form onSubmit={async (event) => { event.preventDefault(); if (await onCreate({ name: name.trim(), adminName, adminEmail })) setShowCreate(false); }} className="grid gap-3 rounded-xl border border-indigo-100 bg-indigo-50/50 p-4 sm:grid-cols-2"><label className="text-xs font-bold">College name<input required minLength={2} maxLength={191} value={name} onChange={(event) => setName(event.target.value)} className={`${inputClass} mt-1`}/></label><label className="text-xs font-bold">Initial admin name<input required minLength={2} value={adminName} onChange={(event) => setAdminName(event.target.value)} className={`${inputClass} mt-1`}/></label><label className="text-xs font-bold sm:col-span-2">Initial admin email<input required type="email" value={adminEmail} onChange={(event) => setAdminEmail(event.target.value)} className={`${inputClass} mt-1`}/></label><p className="text-xs text-slate-500 sm:col-span-2">Workspace names must be unique (case-insensitive). Creates an onboarding workspace with the Pilot planning tier. The first-admin invitation link is shown after creation; deliver it out of band.</p><button disabled={busy} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Create onboarding workspace</button></form>}
     <div className="grid gap-2 sm:grid-cols-[1fr_190px]"><label className="relative"><Search size={15} className="absolute left-3 top-3 text-slate-400"/><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search colleges or slugs" className={`${inputClass} pl-9`}/></label><select value={status} onChange={(event) => setStatus(event.target.value)} className={inputClass}><option value="all">All workspace states</option>{Object.entries(statusLabels).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></div>
     <div className="overflow-x-auto"><table className="w-full min-w-[800px] text-left text-sm"><thead className="bg-slate-50 text-[10px] uppercase text-slate-500"><tr>{['College','State','Plan','Subscription','Students','Staff','Created'].map((item) => <th key={item} className="px-3 py-3">{item}</th>)}</tr></thead><tbody className="divide-y divide-slate-100">{rows.map((row) => <tr key={row.id} onClick={() => onOpen(row.id)} className="cursor-pointer hover:bg-indigo-50/50"><td className="px-3 py-3"><strong className="block">{row.name}</strong><span className="text-[10px] text-slate-500">{row.slug}</span></td><td className="px-3 py-3"><span className={`rounded-full px-2 py-1 text-[10px] font-bold ${statusStyles[row.lifecycleStatus]}`}>{statusLabels[row.lifecycleStatus]}</span></td><td className="px-3 py-3">{row.planName || planLabels[row.planId] || row.planId}</td><td className="px-3 py-3">{row.subscriptionStatus?.replaceAll('_',' ')}</td><td className="px-3 py-3">{row.activeStudents}</td><td className="px-3 py-3">{row.staffCount}</td><td className="px-3 py-3">{row.createdAt}</td></tr>)}{rows.length === 0 && <tr><td colSpan={7} className="p-8 text-center text-slate-500">No workspaces match this filter.</td></tr>}</tbody></table></div>
   </section>;
@@ -277,7 +292,7 @@ const SubscriptionAdminForm: React.FC<{ detail: any; onSave: (payload: { planId:
   </section>;
 };
 
-const WorkspaceDetail: React.FC<{ detail: any; onBack: () => void; onStatus: (status: string) => void; onInviteAdmin: (id: string, email: string) => void; onResendInvite: (workspaceId: string, invitationId: string, email: string) => void; onRevokeInvite: (workspaceId: string, invitationId: string, email: string) => void; onSubscriptionSave: (payload: { planId: PlatformPlan['id']; status: string; currentPeriodStart: string | null; currentPeriodEnd: string | null; internalNote: string; reason: string }) => Promise<void> }> = ({ detail, onBack, onStatus, onInviteAdmin, onResendInvite, onRevokeInvite, onSubscriptionSave }) => {
+const WorkspaceDetail: React.FC<{ detail: any; onBack: () => void; onStatus: (status: string) => void; onMaterialAccess: (enabled: boolean) => void; onInviteAdmin: (id: string, email: string) => void; onResendInvite: (workspaceId: string, invitationId: string, email: string) => void; onRevokeInvite: (workspaceId: string, invitationId: string, email: string) => void; onSubscriptionSave: (payload: { planId: PlatformPlan['id']; status: string; currentPeriodStart: string | null; currentPeriodEnd: string | null; internalNote: string; reason: string }) => Promise<void> }> = ({ detail, onBack, onStatus, onMaterialAccess, onInviteAdmin, onResendInvite, onRevokeInvite, onSubscriptionSave }) => {
   const [adminEmail, setAdminEmail] = useState('');
   const readiness = detail.onboardingReadiness;
   const firstInvite = detail.initialAdminInvitation;
@@ -292,6 +307,8 @@ const WorkspaceDetail: React.FC<{ detail: any; onBack: () => void; onStatus: (st
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><Metric label="Active students" value={detail.activeStudents} icon={<Users size={17}/>}/><Metric label="Staff seats" value={detail.staffCount} icon={<Shield size={17}/>}/><Metric label="Active batches" value={detail.activeBatches} icon={<Building2 size={17}/>}/><Metric label="Plan / subscription" value={`${detail.planName || planLabels[detail.planId] || detail.planId} · ${detail.subscriptionStatus || 'unconfigured'}`} icon={<CreditCard size={17}/>}/></div>
 
     <SubscriptionAdminForm detail={detail} onSave={onSubscriptionSave}/>
+
+    <section className="rounded-xl border border-slate-200 p-4"><h2 className="font-bold">College-added curriculum materials</h2><p className="mt-1 text-xs text-slate-500">Control whether this college’s administrators can add their own materials to the 40-day curriculum. Shared materials stay available either way.</p><p className="mt-3 text-sm font-semibold">Status: <span className={detail.allowCollegeMaterialAdds ? 'text-emerald-700' : 'text-slate-600'}>{detail.allowCollegeMaterialAdds ? 'Enabled' : 'Disabled'}</span></p><button onClick={() => onMaterialAccess(!Boolean(detail.allowCollegeMaterialAdds))} className={`mt-3 rounded-lg px-3 py-2 text-xs font-bold text-white ${detail.allowCollegeMaterialAdds ? 'bg-rose-600 hover:bg-rose-700' : 'bg-indigo-600 hover:bg-indigo-700'}`}>{detail.allowCollegeMaterialAdds ? 'Disable college additions' : 'Enable college additions'}</button></section>
 
     <section className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-4">
       <h2 className="font-bold">Onboarding readiness</h2>
@@ -424,213 +441,6 @@ const PlatformAuditLog: React.FC = () => {
     {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
     <div className="overflow-x-auto rounded-xl border border-slate-100"><table className="w-full min-w-[900px] text-left text-sm"><thead className="bg-slate-50 text-[10px] uppercase tracking-wide text-slate-500"><tr>{['Date and time','Actor','Action','Target','Reason'].map((label) => <th key={label} className="px-3 py-3">{label}</th>)}</tr></thead><tbody className="divide-y divide-slate-100">{data.items.map((event) => <tr key={event.id} className="align-top"><td className="whitespace-nowrap px-3 py-3 text-xs text-slate-600">{event.createdAt} UTC</td><td className="px-3 py-3"><strong className="block text-xs">{event.actorName}</strong>{event.actorEmail && <span className="text-[10px] text-slate-500">{event.actorEmail}</span>}</td><td className="px-3 py-3"><span className="rounded-md bg-indigo-50 px-2 py-1 text-[10px] font-bold text-indigo-700">{event.action.replaceAll('.', ' ')}</span></td><td className="px-3 py-3"><strong className="block text-xs">{event.targetName || event.targetId || '—'}</strong><span className="text-[10px] capitalize text-slate-500">{event.targetType.replaceAll('_', ' ')}</span></td><td className="max-w-sm whitespace-normal px-3 py-3 text-xs text-slate-600">{event.reason || '—'}</td></tr>)}{!loading && data.items.length === 0 && !error && <tr><td colSpan={5} className="p-10 text-center text-sm text-slate-500">No audit events match these filters.</td></tr>}</tbody></table></div>
     <footer className="flex items-center justify-between gap-3"><span className="text-xs text-slate-500">Showing {firstResult}–{lastResult} of {data.total}</span><div className="flex gap-2"><button disabled={offset === 0 || loading} onClick={() => setOffset((value) => Math.max(0, value - data.limit))} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold disabled:opacity-40">Previous</button><button disabled={offset + data.limit >= data.total || loading} onClick={() => setOffset((value) => value + data.limit)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold disabled:opacity-40">Next</button></div></footer>
-  </section>;
-};
-
-type SharedMaterialForm = { dayNumber: number; title: string; materialType: 'video' | 'text' | 'pdf'; contentUrl: string; contentText: string; contentFormat: 'markdown' | 'html'; isRequired: boolean };
-const newSharedMaterialForm = (): SharedMaterialForm => ({ dayNumber: 1, title: '', materialType: 'text', contentUrl: '', contentText: '', contentFormat: 'markdown', isRequired: true });
-
-const SharedContentLibrary: React.FC = () => {
-  const [versions, setVersions] = useState<SharedContentVersion[]>([]);
-  const [applications, setApplications] = useState<SharedContentApplication[]>([]);
-  const [rollout, setRollout] = useState<SharedContentRollout | null>(null);
-  const [workspaces, setWorkspaces] = useState<PlatformWorkspace[]>([]);
-  const [selectedVersionId, setSelectedVersionId] = useState('');
-  const [detail, setDetail] = useState<Awaited<ReturnType<typeof getSharedContentVersion>> | null>(null);
-  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState('');
-  const [historyWorkspaceId, setHistoryWorkspaceId] = useState('');
-  const [historyDateFrom, setHistoryDateFrom] = useState('');
-  const [historyDateTo, setHistoryDateTo] = useState('');
-  const [materialForm, setMaterialForm] = useState<SharedMaterialForm>(newSharedMaterialForm());
-  const [editingMaterialId, setEditingMaterialId] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
-
-  const refreshApplications = async () => setApplications(await getSharedContentApplications({ workspaceId: historyWorkspaceId, dateFrom: historyDateFrom, dateTo: historyDateTo }));
-  const refreshRollout = async () => setRollout(await getSharedContentRollout());
-
-  const refreshVersions = async (selectId?: string) => {
-    const next = await getSharedContentVersions();
-    setVersions(next);
-    if (selectId) setSelectedVersionId(selectId);
-    else if (!selectedVersionId && next.length) setSelectedVersionId(next[0].id);
-  };
-
-  useEffect(() => {
-    let current = true;
-    Promise.all([getSharedContentVersions(), getPlatformWorkspaces({ q: '', status: 'all' }), getSharedContentApplications(), getSharedContentRollout()])
-      .then(([versionRows, workspaceRows, applicationRows, rolloutData]) => {
-        if (!current) return;
-        setVersions(versionRows);
-        setWorkspaces(workspaceRows);
-        setApplications(applicationRows);
-        setRollout(rolloutData);
-        if (versionRows.length) setSelectedVersionId(versionRows[0].id);
-      })
-      .catch((err) => { if (current) setError(err instanceof Error ? err.message : 'Could not load the shared content library.'); })
-      .finally(() => { if (current) setLoading(false); });
-    return () => { current = false; };
-  }, []);
-
-  useEffect(() => {
-    if (!selectedVersionId) { setDetail(null); return; }
-    let current = true;
-    setLoading(true); setError(''); setNotice(''); setEditingMaterialId(''); setMaterialForm(newSharedMaterialForm());
-    getSharedContentVersion(selectedVersionId)
-      .then((version) => { if (current) setDetail(version); })
-      .catch((err) => { if (current) setError(err instanceof Error ? err.message : 'Could not load this content version.'); })
-      .finally(() => { if (current) setLoading(false); });
-    return () => { current = false; };
-  }, [selectedVersionId]);
-
-  const saveDraft = async () => {
-    if (!detail || detail.status !== 'draft') return;
-    await saveSharedContentDraft(detail.id, { title: detail.title, materials: detail.materials, enabledAssessmentIds: detail.enabledAssessmentIds });
-    setDetail(await getSharedContentVersion(detail.id));
-    await refreshVersions(detail.id);
-  };
-
-  const createDraft = async () => {
-    setBusy(true); setError(''); setNotice('');
-    try { const draft = await createSharedContentDraft(); await refreshVersions(draft.id); setNotice(`Draft version ${draft.versionNumber} created from the latest published package.`); }
-    catch (err) { setError(err instanceof Error ? err.message : 'Could not create a content draft.'); }
-    finally { setBusy(false); }
-  };
-
-  const saveChanges = async () => {
-    if (!detail) return;
-    setBusy(true); setError(''); setNotice('');
-    try { await saveDraft(); setNotice('Draft saved. It is not available to colleges until published and explicitly applied.'); }
-    catch (err) { setError(err instanceof Error ? err.message : 'Could not save this content draft.'); }
-    finally { setBusy(false); }
-  };
-
-  const publish = async () => {
-    if (!detail || detail.status !== 'draft') return;
-    const reason = window.prompt(`Reason for publishing version ${detail.versionNumber} (required):`) || '';
-    if (reason.trim().length < 5) { setError('Enter a publish reason of at least five characters.'); return; }
-    if (!window.confirm(`Publish ${detail.title}? Published versions are immutable. Colleges will not receive it until you apply it to a workspace.`)) return;
-    setBusy(true); setError(''); setNotice('');
-    try {
-      await saveDraft();
-      await publishSharedContent(detail.id, reason);
-      await refreshVersions(detail.id);
-      await refreshRollout();
-      setDetail(await getSharedContentVersion(detail.id));
-      setNotice(`Version ${detail.versionNumber} published. Apply it to each college that should receive this release.`);
-    } catch (err) { setError(err instanceof Error ? err.message : 'Could not publish this content version.'); }
-    finally { setBusy(false); }
-  };
-
-  const apply = async () => {
-    if (!detail || detail.status !== 'published' || !selectedWorkspaceId) return;
-    const workspace = workspaces.find((item) => item.id === selectedWorkspaceId);
-    const reason = window.prompt(`Reason for applying version ${detail.versionNumber} to ${workspace?.name || 'this college'} (required):`) || '';
-    if (reason.trim().length < 5) { setError('Enter an apply reason of at least five characters.'); return; }
-    if (!window.confirm(`Apply the published shared materials and assessment templates to ${workspace?.name}? Customized college content and student progress will be preserved.`)) return;
-    setBusy(true); setError(''); setNotice('');
-    try {
-      const result = await applySharedContent(detail.id, selectedWorkspaceId, reason);
-      await refreshVersions(detail.id);
-      await refreshApplications();
-      await refreshRollout();
-      setNotice(`Applied v${result.versionNumber} to ${result.workspaceName}: ${result.materialAdded} materials added, ${result.materialUpdated} shared materials updated, ${result.materialPreserved} customized materials preserved; ${result.assessmentAdded} assessments added, ${result.assessmentUpdated} shared assessments updated, ${result.assessmentPreserved} customized assessments preserved.`);
-    } catch (err) { setError(err instanceof Error ? err.message : 'Could not apply this content version.'); }
-    finally { setBusy(false); }
-  };
-
-  const rollback = async (application: SharedContentApplication) => {
-    const reason = window.prompt(`Reason for rolling ${application.workspaceName} back to version ${application.versionNumber} (required):`) || '';
-    if (reason.trim().length < 5) { setError('Enter a rollback reason of at least five characters.'); return; }
-    if (!window.confirm(`Reapply published version ${application.versionNumber} to ${application.workspaceName}? This is recorded as a new history entry. College-customized content and student progress will be preserved.`)) return;
-    setBusy(true); setError(''); setNotice('');
-    try {
-      const result = await rollbackSharedContent(application.versionId, application.workspaceId, reason);
-      await refreshApplications();
-      await refreshRollout();
-      await refreshVersions();
-      setNotice(`Rolled ${result.workspaceName} back to shared content v${result.versionNumber}. Customized content and student progress were preserved.`);
-    } catch (err) { setError(err instanceof Error ? err.message : 'Could not roll back shared content.'); }
-    finally { setBusy(false); }
-  };
-
-  const submitMaterial = (event: FormEvent) => {
-    event.preventDefault();
-    if (!detail || detail.status !== 'draft') return;
-    const current = detail.materials || [];
-    if (editingMaterialId) {
-      setDetail({ ...detail, materials: current.map((material) => material.id === editingMaterialId ? { ...material, ...materialForm, contentUrl: materialForm.materialType === 'text' ? null : materialForm.contentUrl, contentText: materialForm.materialType === 'text' ? materialForm.contentText : null } : material) });
-    } else {
-      setDetail({ ...detail, materials: [...current, { id: crypto.randomUUID(), ...materialForm, contentUrl: materialForm.materialType === 'text' ? null : materialForm.contentUrl, contentText: materialForm.materialType === 'text' ? materialForm.contentText : null, position: current.filter((material) => material.dayNumber === materialForm.dayNumber).length }] });
-    }
-    setEditingMaterialId(''); setMaterialForm(newSharedMaterialForm()); setNotice('Material added to the draft. Save the draft to keep this change.');
-  };
-
-  const editMaterial = (material: SharedMaterialDraft) => {
-    setEditingMaterialId(material.id);
-    setMaterialForm({ dayNumber: material.dayNumber, title: material.title, materialType: material.materialType, contentUrl: material.contentUrl || '', contentText: material.contentText || '', contentFormat: material.contentFormat || 'markdown', isRequired: material.isRequired });
-  };
-
-  const removeMaterial = (id: string) => {
-    if (!detail || detail.status !== 'draft') return;
-    setDetail({ ...detail, materials: detail.materials.filter((material) => material.id !== id) });
-    if (editingMaterialId === id) { setEditingMaterialId(''); setMaterialForm(newSharedMaterialForm()); }
-    setNotice('Material removed from the draft. It will not delete copies already applied to colleges.');
-  };
-
-  const toggleAssessment = (id: string, included: boolean) => {
-    if (!detail || detail.status !== 'draft') return;
-    const selected = new Set(detail.enabledAssessmentIds);
-    if (included) selected.add(id); else selected.delete(id);
-    setDetail({ ...detail, enabledAssessmentIds: Array.from(selected) });
-  };
-
-  const editable = detail?.status === 'draft';
-  const applicableWorkspaces = workspaces.filter((workspace) => ['onboarding', 'active'].includes(workspace.lifecycleStatus));
-  const rolloutStatus = (status: string) => status === 'current' ? ['Current', 'bg-emerald-100 text-emerald-800'] : status === 'behind' ? ['Behind latest', 'bg-amber-100 text-amber-900'] : status === 'not_applied' ? ['Not applied', 'bg-rose-100 text-rose-800'] : status === 'excluded' ? ['Excluded', 'bg-slate-100 text-slate-600'] : ['No release', 'bg-slate-100 text-slate-600'];
-
-  if (loading && !versions.length) return <FullScreenMessage>Loading shared content library…</FullScreenMessage>;
-
-  return <section className="space-y-5 rounded-2xl bg-white p-5 shadow-sm">
-    <header className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-widest text-indigo-600">TalentEdge content</p><h1 className="mt-1 text-2xl font-extrabold">Shared content library</h1><p className="mt-1 text-sm text-slate-500">Manage versioned learning materials and sample assessment sets. Publish a fixed release, then explicitly apply it to each college.</p></div><button disabled={busy || loading} onClick={() => void createDraft()} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"><Plus size={16}/>Create draft version</button></header>
-    {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}{notice && <p role="status" className="rounded-lg border border-emerald-100 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
-    {!versions.length && !loading ? <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">The shared content library is not initialized. Run `npm run db:migrate-auth` and reload this page.</p> : <div className="grid gap-5 xl:grid-cols-[270px_minmax(0,1fr)]">
-      <aside className="space-y-2"><h2 className="text-sm font-bold">Release history</h2>{versions.map((version) => <button key={version.id} onClick={() => setSelectedVersionId(version.id)} className={`block w-full rounded-xl border p-3 text-left ${selectedVersionId === version.id ? 'border-indigo-300 bg-indigo-50' : 'border-slate-100 bg-white hover:bg-slate-50'}`}><span className="flex items-center justify-between gap-2"><strong className="text-sm">v{version.versionNumber}</strong><span className={`rounded-full px-2 py-0.5 text-[9px] font-bold uppercase ${version.status === 'published' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>{version.status}</span></span><span className="mt-1 block truncate text-xs text-slate-600">{version.title}</span><span className="mt-2 block text-[10px] text-slate-400">{version.materialCount} materials · {version.assessmentCount} tests · applied to {version.appliedWorkspaceCount} colleges</span></button>)}</aside>
-      <div className="min-w-0 space-y-5">{loading && <p className="text-xs text-slate-500">Loading version…</p>}{detail && <>
-        <div className="flex flex-wrap items-start justify-between gap-3"><div><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${editable ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>{detail.status}</span><p className="mt-2 text-xs text-slate-500">Version {detail.versionNumber}{detail.publishedAt ? ` · Published ${detail.publishedAt} UTC` : ' · Changes are still draft-only'}</p><input disabled={!editable} value={detail.title} onChange={(event) => setDetail({ ...detail, title: event.target.value })} className={`${inputClass} mt-2 max-w-xl font-semibold disabled:bg-slate-100`}/></div>{editable && <div className="flex gap-2"><button disabled={busy} onClick={() => void saveChanges()} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold disabled:opacity-50">Save draft</button><button disabled={busy} onClick={() => void publish()} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Publish version</button></div>}</div>
-
-        {detail.status === 'published' && <section className="grid gap-3 rounded-xl border border-emerald-100 bg-emerald-50/50 p-4 md:grid-cols-[1fr_auto]"><div><h2 className="text-sm font-bold text-emerald-950">Apply this release to a college</h2><p className="mt-1 text-xs text-emerald-900/70">Adds or updates shared items. College-customized items and student progress are preserved.</p><select value={selectedWorkspaceId} onChange={(event) => setSelectedWorkspaceId(event.target.value)} className={`${inputClass} mt-3`}><option value="">Select an onboarding or active college</option>{applicableWorkspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name} · {workspace.lifecycleStatus}</option>)}</select></div><button disabled={busy || !selectedWorkspaceId} onClick={() => void apply()} className="self-end rounded-lg bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white disabled:opacity-50">Apply shared content</button></section>}
-
-        <section className="rounded-xl border border-slate-200 p-4"><div className="flex items-start justify-between gap-2"><div><h2 className="font-bold">Shared learning materials</h2><p className="mt-1 text-xs text-slate-500">Create centrally managed Day 1–40 video, PDF, and text lessons.</p></div><span className="text-xs text-slate-500">{detail.materials.length} items</span></div>
-          <div className="mt-3 space-y-2">{detail.materials.map((material) => <div key={material.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 p-3"><div className="min-w-0"><strong className="block truncate text-sm">Day {material.dayNumber} · {material.title}</strong><span className="text-[10px] capitalize text-slate-500">{material.materialType} · {material.isRequired ? 'Required' : 'Optional'}</span></div>{editable && <div className="flex gap-2"><button onClick={() => editMaterial(material)} className="rounded-md border border-slate-200 px-2.5 py-1.5 text-[10px] font-bold">Edit</button><button onClick={() => removeMaterial(material.id)} className="rounded-md border border-rose-200 px-2.5 py-1.5 text-[10px] font-bold text-rose-700">Remove</button></div>}</div>)}{detail.materials.length === 0 && <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-500">No shared learning materials in this version.</p>}</div>
-          {editable && <form onSubmit={submitMaterial} className="mt-4 grid gap-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-2"><label className="text-xs font-semibold">Title<input required minLength={2} maxLength={191} value={materialForm.title} onChange={(event) => setMaterialForm({ ...materialForm, title: event.target.value })} className={`${inputClass} mt-1`}/></label><label className="text-xs font-semibold">Curriculum day<input required type="number" min={1} max={40} value={materialForm.dayNumber} onChange={(event) => setMaterialForm({ ...materialForm, dayNumber: Number(event.target.value) })} className={`${inputClass} mt-1`}/></label><label className="text-xs font-semibold">Material type<select value={materialForm.materialType} onChange={(event) => setMaterialForm({ ...materialForm, materialType: event.target.value as SharedMaterialForm['materialType'] })} className={`${inputClass} mt-1`}><option value="text">Text lesson</option><option value="video">Video</option><option value="pdf">PDF</option></select></label><label className="mt-5 flex items-center gap-2 text-xs font-semibold"><input type="checkbox" checked={materialForm.isRequired} onChange={(event) => setMaterialForm({ ...materialForm, isRequired: event.target.checked })}/>Required for day completion</label>
-            {materialForm.materialType === 'text' ? <><label className="text-xs font-semibold">Format<select value={materialForm.contentFormat} onChange={(event) => setMaterialForm({ ...materialForm, contentFormat: event.target.value as SharedMaterialForm['contentFormat'] })} className={`${inputClass} mt-1`}><option value="markdown">Markdown</option><option value="html">HTML</option></select></label><label className="text-xs font-semibold sm:col-span-2">Lesson content<textarea required rows={6} maxLength={50000} value={materialForm.contentText} onChange={(event) => setMaterialForm({ ...materialForm, contentText: event.target.value })} className={`${inputClass} mt-1 font-mono`} placeholder="# Lesson title&#10;&#10;Write the shared lesson…"/></label></> : <label className="text-xs font-semibold sm:col-span-2">Resource URL<input required type="url" value={materialForm.contentUrl} onChange={(event) => setMaterialForm({ ...materialForm, contentUrl: event.target.value })} className={`${inputClass} mt-1`} placeholder="https://…"/></label>}
-            <div className="flex gap-2 sm:col-span-2"><button className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white">{editingMaterialId ? 'Update material in draft' : 'Add material to draft'}</button>{editingMaterialId && <button type="button" onClick={() => { setEditingMaterialId(''); setMaterialForm(newSharedMaterialForm()); }} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold">Cancel edit</button>}</div>
-          </form>}
-        </section>
-
-        <section className="rounded-xl border border-slate-200 p-4"><div><h2 className="font-bold">Sample assessment templates</h2><p className="mt-1 text-xs text-slate-500">This version snapshots the built-in assessment questions. Choose which templates colleges receive when this release is applied.</p></div><div className="mt-3 divide-y divide-slate-100">{detail.assessmentTemplates.map((assessment) => { const included = detail.enabledAssessmentIds.includes(assessment.id); return <label key={assessment.id} className="flex items-start gap-3 py-3"><input disabled={!editable} type="checkbox" checked={included} onChange={(event) => toggleAssessment(assessment.id, event.target.checked)} className="mt-1"/><span className="min-w-0 flex-1"><strong className="block text-sm">{assessment.title}</strong><span className="text-[10px] text-slate-500">Day {assessment.dayNumber} · {assessment.type.replaceAll('_', ' ')} · {assessment.questionCount} questions · {assessment.totalMarks} marks</span></span><span className="text-[10px] font-semibold text-slate-500">{assessment.durationMinutes} min</span></label>; })}{detail.assessmentTemplates.length === 0 && <p className="py-4 text-xs text-slate-500">No assessment templates are in this snapshot.</p>}</div></section>
-
-        <p className="text-[10px] text-slate-400">Applying a release never deletes college materials or assessments. Shared items customized by a college are preserved on later updates; student material progress and assessment submissions remain linked to their original records.</p>
-      </>}</div>
-    </div>}
-    <section className="rounded-xl border border-slate-200 p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-bold">Rollout status by college</h2><p className="mt-1 text-xs text-slate-500">Compared with the latest published release{rollout?.latestPublishedVersionNumber ? ` v${rollout.latestPublishedVersionNumber}` : ''}. Suspended and archived colleges are excluded from coverage counts.</p></div><button disabled={busy} onClick={() => void refreshRollout()} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold disabled:opacity-50">Refresh rollout</button></div>
-      {rollout ? <><div className="mt-4 grid gap-3 sm:grid-cols-4"><div className="rounded-lg bg-slate-50 p-3"><span className="text-[10px] font-semibold uppercase text-slate-500">Eligible colleges</span><strong className="mt-1 block text-xl">{rollout.totalEligible}</strong></div><div className="rounded-lg bg-emerald-50 p-3"><span className="text-[10px] font-semibold uppercase text-emerald-700">Current</span><strong className="mt-1 block text-xl text-emerald-800">{rollout.current}</strong></div><div className="rounded-lg bg-amber-50 p-3"><span className="text-[10px] font-semibold uppercase text-amber-700">Behind latest</span><strong className="mt-1 block text-xl text-amber-900">{rollout.behind}</strong></div><div className="rounded-lg bg-rose-50 p-3"><span className="text-[10px] font-semibold uppercase text-rose-700">Not applied</span><strong className="mt-1 block text-xl text-rose-800">{rollout.notApplied}</strong></div></div>
-        <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[760px] text-left text-xs"><thead className="text-[10px] uppercase text-slate-500"><tr><th className="py-2 pr-3">College</th><th className="py-2 pr-3">Lifecycle</th><th className="py-2 pr-3">Currently applied</th><th className="py-2 pr-3">Latest published</th><th className="py-2 pr-3">Applied at</th><th className="py-2">Rollout</th></tr></thead><tbody className="divide-y divide-slate-100">{rollout.colleges.map((college) => { const [label, style] = rolloutStatus(college.status); return <tr key={college.workspaceId}><td className="py-3 pr-3 font-semibold text-slate-800">{college.workspaceName}</td><td className="py-3 pr-3 capitalize text-slate-500">{college.lifecycleStatus}</td><td className="py-3 pr-3 text-slate-700">{college.appliedVersionNumber ? `v${college.appliedVersionNumber} · ${college.appliedVersionTitle}` : '—'}</td><td className="py-3 pr-3 text-slate-700">{college.latestPublishedVersionNumber ? `v${college.latestPublishedVersionNumber} · ${college.latestPublishedTitle}` : 'No published release'}</td><td className="py-3 pr-3 text-slate-500">{college.appliedAt ? `${college.appliedAt} UTC` : '—'}</td><td className="py-3"><span className={`rounded-full px-2 py-1 text-[10px] font-bold ${style}`}>{label}</span></td></tr>; })}{rollout.colleges.length === 0 && <tr><td colSpan={6} className="py-4 text-center text-slate-500">No college workspaces found.</td></tr>}</tbody></table></div>
-      </> : <p className="mt-4 text-xs text-slate-500">Loading rollout status…</p>}
-    </section>
-    <section className="rounded-xl border border-slate-200 p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-bold">College application history</h2><p className="mt-1 text-xs text-slate-500">Every publish application and rollback is recorded with its actor, reason, timestamp, and change summary.</p></div></div>
-      <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_auto]"><label className="text-[10px] font-semibold text-slate-500">College<select value={historyWorkspaceId} onChange={(event) => setHistoryWorkspaceId(event.target.value)} className={`${inputClass} mt-1 text-xs`}><option value="">All colleges</option>{workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}</select></label><label className="text-[10px] font-semibold text-slate-500">From date<input type="date" value={historyDateFrom} onChange={(event) => setHistoryDateFrom(event.target.value)} className={`${inputClass} mt-1 text-xs`}/></label><label className="text-[10px] font-semibold text-slate-500">To date<input type="date" value={historyDateTo} onChange={(event) => setHistoryDateTo(event.target.value)} className={`${inputClass} mt-1 text-xs`}/></label><button disabled={busy} onClick={() => void refreshApplications().catch((err) => setError(err.message))} className="self-end rounded-lg border border-slate-200 px-3 py-2.5 text-xs font-bold disabled:opacity-50">Apply filters</button></div>
-      {applications.length === 0 ? <p className="mt-4 rounded-lg bg-slate-50 p-3 text-xs text-slate-500">No shared content has been applied yet.</p> : <div className="mt-4 space-y-3">{applications.map((application) => {
-        const latestForWorkspace = applications.find((item) => item.workspaceId === application.workspaceId);
-        const canRollback = versions.some((version) => version.id === application.versionId && version.status === 'published') && latestForWorkspace?.id !== application.id && application.versionNumber < (latestForWorkspace?.versionNumber || 0);
-        return <article key={application.id} className="rounded-lg border border-slate-100 p-3"><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><p className="text-sm font-bold">{application.workspaceName} · v{application.versionNumber}: {application.versionTitle}</p><p className="mt-1 text-[11px] text-slate-500">Applied by {application.appliedBy} · {application.appliedAt} UTC</p><p className="mt-2 text-xs text-slate-700"><span className="font-semibold">Reason:</span> {application.reason}</p><p className="mt-1 text-[10px] text-slate-500">Materials: {application.result.materialAdded || 0} added, {application.result.materialUpdated || 0} updated, {application.result.materialPreserved || 0} preserved, {application.result.materialArchived || 0} archived · Assessments: {application.result.assessmentAdded || 0} added, {application.result.assessmentUpdated || 0} updated, {application.result.assessmentPreserved || 0} preserved, {application.result.assessmentArchived || 0} archived</p></div>{canRollback && <button disabled={busy} onClick={() => void rollback(application)} className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 disabled:opacity-50">Roll back to v{application.versionNumber}</button>}</div></article>;
-      })}</div>}
-    </section>
   </section>;
 };
 

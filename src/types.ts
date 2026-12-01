@@ -60,6 +60,7 @@ export interface CurriculumMaterial {
   contentFormat: CurriculumTextFormat;
   position: number;
   isRequired: boolean;
+  isHidden: boolean;
   progressStatus: CurriculumMaterialProgressStatus;
   videoPositionSeconds?: number;
   completedAt?: string | null;

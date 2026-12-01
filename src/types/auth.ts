@@ -30,12 +30,14 @@ export interface WorkspaceSettings {
   atRiskBelow: number;
   tierOneAtOrAbove: number;
   defaultInterviewDurationMinutes: number;
+  allowCollegeMaterialAdds: boolean;
 }
 
 export const DEFAULT_WORKSPACE_SETTINGS: WorkspaceSettings = {
   atRiskBelow: 65,
   tierOneAtOrAbove: 80,
   defaultInterviewDurationMinutes: 30,
+  allowCollegeMaterialAdds: false,
 };
 
 export interface WorkspaceInterviewSchedule {

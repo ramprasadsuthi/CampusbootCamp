@@ -28,7 +28,7 @@ export const SystemSettings: React.FC<Props> = ({ settings, onSaved }) => {
     setError('');
     setNotice('');
     try {
-      const result = await saveWorkspaceSettings({ atRiskBelow, tierOneAtOrAbove, defaultInterviewDurationMinutes });
+      const result = await saveWorkspaceSettings({ atRiskBelow, tierOneAtOrAbove, defaultInterviewDurationMinutes, allowCollegeMaterialAdds: settings.allowCollegeMaterialAdds });
       onSaved(result.settings);
       setNotice('Workspace settings saved. Dashboard readiness groups now use these thresholds.');
     } catch (saveError) {

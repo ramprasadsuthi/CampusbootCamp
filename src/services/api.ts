@@ -248,8 +248,8 @@ export function updateCurriculumMaterial(id: string, params: { title: string; ma
   return apiRequest<CurriculumMaterial>(`/api/curriculum/materials/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(params) });
 }
 
-export function deleteCurriculumMaterial(id: string) {
-  return apiRequest<{ success: boolean }>(`/api/curriculum/materials/${encodeURIComponent(id)}`, { method: 'DELETE' });
+export function setCurriculumMaterialVisibility(id: string, isHidden: boolean) {
+  return apiRequest<{ success: boolean; isHidden: boolean }>(`/api/curriculum/materials/${encodeURIComponent(id)}/visibility`, { method: 'PATCH', body: JSON.stringify({ isHidden }) });
 }
 
 export function updateCurriculumMaterialProgress(id: string, status: 'in_progress' | 'completed') {
