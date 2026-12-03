@@ -10,6 +10,7 @@ Stages 3 and 4 add local authentication, college workspace boundaries, and persi
 
    ```powershell
    npm run db:migrate-auth
+   npm run db:migrate-platform-admin-password-login
    npm run db:migrate-billing
    npm run db:migrate-email
    npm run db:migrate-workspace-names
@@ -53,18 +54,18 @@ If demo data was seeded, each demo user can be invited from **Workspace Members*
 
 ## Platform administrator setup
 
-Platform administrators use a separate account store and session, with mandatory time-based one-time password (TOTP) authentication. They are not attached to a college workspace.
+Platform administrators use a separate account store and session. Sign-in currently uses email and password only. They are not attached to a college workspace.
 
-1. Generate a private key (for example, `node -p "require('node:crypto').randomBytes(48).toString('base64url')"`) and add it as `PLATFORM_MFA_ENCRYPTION_KEY` in `.env`. Keep a secure backup; losing or rotating this key without a migration prevents verification of stored authenticator secrets.
+1. Apply `npm run db:migrate-platform-admin-password-login` after `npm run db:migrate-auth`. This makes the legacy authenticator field optional; existing account passwords remain unchanged.
 2. Create the initial platform administrator from a terminal:
 
    ```powershell
    npm run platform-admin:create
    ```
 
-   The command asks for a name, email, and password, then displays a TOTP secret/URI. Add it to an authenticator app and enter the current six-digit code to finish setup. The secret is encrypted before it is stored. Do not share the setup output.
-3. Sign in at `http://127.0.0.1:3000/platform-admin` with the platform account and authenticator code.
-4. Use **Platform Admins** to generate an invitation link for another administrator. Email delivery is attempted when Resend is configured; otherwise deliver the one-time link through an approved channel. Invitees must enroll their own authenticator before their first sign-in.
+   The command asks for a name, email, and password of at least 12 characters.
+3. Sign in at `http://127.0.0.1:3000/platform-admin` with the platform email and password.
+4. Use **Platform Admins** to generate an invitation link for another administrator. Email delivery is attempted when Resend is configured; otherwise deliver the one-time link through an approved channel. Invitees set their name and password before signing in.
 
 ## Operational checks and backups
 
@@ -76,7 +77,7 @@ If the sole first platform administrator is locked out, use the local recovery c
 npm run platform-admin:recover
 ```
 
-It only works when there is exactly one active platform administrator. It requires the matching email and an explicit confirmation phrase, replaces that account's password and authenticator, revokes its existing sessions, and records the recovery in the audit log. It displays a new TOTP secret; keep it private and enroll it before signing in. When multiple platform administrators exist, use the in-console MFA reset workflow instead.
+It only works when there is exactly one active platform administrator. It requires the matching email and an explicit confirmation phrase, replaces that account's password, revokes its existing sessions, and records the recovery in the audit log.
 
 The platform console can provision an onboarding workspace and a first college-admin invitation, view workspace-level operational metadata, set workspace lifecycle status, configure plans and prices, and manually administer subscriptions. Suspending or archiving revokes college sessions and blocks college sign-in. Reactivation is reversible. Each lifecycle change requires a reason and is audited. Student-record support access is intentionally not exposed in this first console slice.
 
@@ -103,7 +104,7 @@ For local multi-college development, set `ALLOW_WORKSPACE_REGISTRATION=true` in 
 
 Run `npm run db:migrate-email` after `npm run db:migrate-auth` to add delivery tracking and rate-limit storage. Configure `RESEND_API_KEY`, `EMAIL_FROM`, and `PUBLIC_APP_URL`; verify the sender domain in Resend before sending production mail. In local development without credentials, account flows still create one-time links that authorized staff can copy. Production email links require `PUBLIC_APP_URL` to point to the deployed public HTTPS origin.
 
-Invitation, password-reset, MFA-reset, and account-access notices use the shared email service. The workspace member screen shows the latest 50 email attempts. `sent` means the provider accepted the message for processing; bounce/delivery webhooks are not yet synchronized, so it does not confirm inbox delivery. Requests are rate limited per recipient and category, source IP and category, and workspace/platform and category (5, 20, and 100 requests per hour respectively).
+Invitation, password-reset, and account-access notices use the shared email service. The workspace member screen shows the latest 50 email attempts. `sent` means the provider accepted the message for processing; bounce/delivery webhooks are not yet synchronized, so it does not confirm inbox delivery. Requests are rate limited per recipient and category, source IP and category, and workspace/platform and category (5, 20, and 100 requests per hour respectively).
 
 Local college registration does not verify email addresses; keep it disabled in any public environment until verification and abuse controls are implemented. External identity providers, distributed login throttling, and cloud deployment are not configured yet.
 

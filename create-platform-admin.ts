@@ -4,7 +4,6 @@ import { randomUUID, randomBytes, scrypt as scryptCallback } from 'node:crypto';
 import { promisify } from 'node:util';
 import { createInterface } from 'node:readline/promises';
 import { stdin as input, stdout as output } from 'node:process';
-import { encryptTotpSecret, generateTotpSecret, verifyTotp } from './src/utils/platformSecurity';
 
 dotenv.config();
 const scrypt = promisify(scryptCallback);
@@ -43,9 +42,6 @@ async function hashPassword(password: string) {
 }
 
 async function main() {
-  if (!process.env.PLATFORM_MFA_ENCRYPTION_KEY || process.env.PLATFORM_MFA_ENCRYPTION_KEY.length < 32) {
-    throw new Error('Set PLATFORM_MFA_ENCRYPTION_KEY (at least 32 random characters) in .env before creating a platform administrator.');
-  }
   const rl = createInterface({ input, output });
   try {
     const [rows]: any = await pool.query('SELECT COUNT(*) AS count FROM PlatformAdminAccounts');
@@ -55,22 +51,14 @@ async function main() {
     const email = (await rl.question('Email: ')).trim().toLowerCase();
     const password = await askSecret('Password (12+ characters): ', rl);
     if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 12) throw new Error('Enter a name, valid email, and password with at least 12 characters.');
-    const secret = generateTotpSecret();
-    console.log('\nAdd this authenticator secret to an app using TOTP (30-second, six-digit code):');
-    console.log(secret);
-    console.log(`otpauth://totp/TalentEdge%20Platform%20Admin:${encodeURIComponent(email)}?secret=${secret}&issuer=TalentEdge%20Platform%20Admin\n`);
-    const codeInterface = createInterface({ input, output });
-    const code = await codeInterface.question('Authenticator code: ');
-    codeInterface.close();
-    if (!verifyTotp(secret, code)) throw new Error('Authenticator code was not accepted; no account was created.');
     const id = randomUUID();
     await pool.execute(
-      'INSERT INTO PlatformAdminAccounts (id, name, email, passwordHash, totpSecretEncrypted) VALUES (?, ?, ?, ?, ?)',
-      [id, name, email, await hashPassword(password), encryptTotpSecret(secret)],
+      'INSERT INTO PlatformAdminAccounts (id, name, email, passwordHash) VALUES (?, ?, ?, ?)',
+      [id, name, email, await hashPassword(password)],
     );
     await pool.execute('INSERT INTO PlatformAuditEvents (id, platformAdminId, action, targetType, targetId, reason) VALUES (?, ?, ?, ?, ?, ?)',
       [randomUUID(), id, 'platform_admin.bootstrapped', 'platform_admin', id, 'Initial account created through the local bootstrap CLI']);
-    console.log(`Platform administrator created for ${email}. Visit /platform-admin to sign in. Keep the MFA encryption key backed up; rotating or losing it prevents OTP validation.`);
+    console.log(`Platform administrator created for ${email}. Visit /platform-admin to sign in with the email and password.`);
   } finally { rl.close(); }
 }
 

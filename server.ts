@@ -11,7 +11,6 @@ import { DEFAULT_WORKSPACE_SETTINGS, type WorkspaceSettings } from './src/types/
 import { hasPlatformPermission, hasWorkspacePermission, SUBSCRIPTION_PLANS, type PlanFeature, type PlanLimit, type PlanLimitKey, type SubscriptionPlanDefinition, type WorkspacePermission, type WorkspaceRoleId, type WorkspaceSubscriptionOverview } from './src/types/subscriptions';
 import { createHash, createHmac, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import { decryptTotpSecret, encryptTotpSecret, generateTotpSecret, verifyTotp } from './src/utils/platformSecurity';
 import { explainReadiness, READINESS_MODEL_VERSION } from './src/utils/readinessScore';
 
 dotenv.config();
@@ -561,7 +560,7 @@ function hashToken(token: string) {
   return createHash('sha256').update(token).digest('hex');
 }
 
-type AccountEmailType = 'workspace_invitation' | 'college_admin_invitation' | 'platform_admin_invitation' | 'password_reset' | 'mfa_reset' | 'account_notice';
+type AccountEmailType = 'workspace_invitation' | 'college_admin_invitation' | 'platform_admin_invitation' | 'password_reset' | 'account_notice';
 type AccountEmailStatus = 'sent' | 'failed' | 'not_configured';
 
 function escapeEmailHtml(value: string) {
@@ -1245,21 +1244,19 @@ app.get('/api/auth/me', requireWorkspacePermission('profile.read_own'), (req, re
 app.use('/api', (req, res, next) => req.path.startsWith('/platform/') || req.path === '/billing/razorpay/webhook' ? next() : authenticate(req, res, next));
 
 app.post('/api/platform/auth/login', async (req, res) => {
-  const { email, password, code } = req.body || {};
-  if (!validEmail(email) || typeof password !== 'string' || typeof code !== 'string') return res.status(400).json({ error: 'Enter your platform email, password, and authenticator code.' });
+  const { email, password } = req.body || {};
+  if (!validEmail(email) || typeof password !== 'string') return res.status(400).json({ error: 'Enter your platform email and password.' });
   const attemptKey = `platform:${req.ip}:${email.toLowerCase()}`;
   const previous = loginFailures.get(attemptKey);
   if (previous && previous.expiresAt > Date.now() && previous.count >= 8) return res.status(429).json({ error: 'Too many sign-in attempts. Wait 15 minutes and try again.' });
   try {
-    const [rows]: any = await pool.execute('SELECT id, name, email, passwordHash, totpSecretEncrypted FROM PlatformAdminAccounts WHERE email = ? AND isActive = 1 LIMIT 1', [email.toLowerCase()]);
+    const [rows]: any = await pool.execute('SELECT id, name, email, passwordHash FROM PlatformAdminAccounts WHERE email = ? AND isActive = 1 LIMIT 1', [email.toLowerCase()]);
     const account = rows[0];
-    const validPasswordAndCode = account
-      && await verifyPassword(password, account.passwordHash)
-      && verifyTotp(decryptTotpSecret(account.totpSecretEncrypted), code);
-    if (!validPasswordAndCode) {
+    const validPassword = account && await verifyPassword(password, account.passwordHash);
+    if (!validPassword) {
       const active = previous && previous.expiresAt > Date.now() ? previous : { count: 0, expiresAt: Date.now() + 15 * 60 * 1000 };
       loginFailures.set(attemptKey, { count: active.count + 1, expiresAt: active.expiresAt });
-      return res.status(401).json({ error: 'Email, password, or authenticator code is incorrect.' });
+      return res.status(401).json({ error: 'Email or password is incorrect.' });
     }
     loginFailures.delete(attemptKey);
     await pool.execute('UPDATE PlatformAdminAccounts SET lastLoginAt = UTC_TIMESTAMP() WHERE id = ?', [account.id]);
@@ -1268,7 +1265,7 @@ app.post('/api/platform/auth/login', async (req, res) => {
     res.json({ success: true });
   } catch (error) {
     console.error('Platform administrator sign-in failed:', error);
-    res.status(500).json({ error: error instanceof Error && error.message.includes('PLATFORM_MFA_ENCRYPTION_KEY') ? error.message : 'Could not sign in to platform administration.' });
+    res.status(500).json({ error: 'Could not sign in to platform administration.' });
   }
 });
 
@@ -1278,7 +1275,7 @@ app.get('/api/platform/auth/invitations/:token', async (req, res) => {
   try {
     const [rows]: any = await pool.execute('SELECT email FROM PlatformAdminInvitations WHERE tokenHash = ? AND acceptedAt IS NULL AND expiresAt > UTC_TIMESTAMP() LIMIT 1', [hashToken(token)]);
     if (!rows.length) return res.status(404).json({ error: 'Invitation is invalid or expired.' });
-    res.json({ email: rows[0].email, totpSecret: generateTotpSecret() });
+    res.json({ email: rows[0].email });
   } catch (error) {
     console.error('Platform invitation lookup failed:', error);
     res.status(500).json({ error: 'Could not load this invitation.' });
@@ -1286,10 +1283,9 @@ app.get('/api/platform/auth/invitations/:token', async (req, res) => {
 });
 
 app.post('/api/platform/auth/invitations/accept', async (req, res) => {
-  const { token, name, password, totpSecret, code } = req.body || {};
-  if (typeof token !== 'string' || token.length < 32 || typeof name !== 'string' || name.trim().length < 2 || !validPassword(password)
-    || typeof totpSecret !== 'string' || totpSecret.length < 24 || !verifyTotp(totpSecret, code)) {
-    return res.status(400).json({ error: 'Provide your name, a password of at least 12 characters, and a valid authenticator code.' });
+  const { token, name, password } = req.body || {};
+  if (typeof token !== 'string' || token.length < 32 || typeof name !== 'string' || name.trim().length < 2 || !validPassword(password)) {
+    return res.status(400).json({ error: 'Provide your name and a password of at least 12 characters.' });
   }
   const connection = await pool.getConnection();
   try {
@@ -1301,19 +1297,19 @@ app.post('/api/platform/auth/invitations/accept', async (req, res) => {
     if (existing.length) { await connection.rollback(); return res.status(409).json({ error: 'A platform account already uses this email.' }); }
     const id = randomUUID();
     await connection.execute(
-      `INSERT INTO PlatformAdminAccounts (id, name, email, passwordHash, totpSecretEncrypted, createdByPlatformAdminId)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [id, name.trim(), invitation.email, await hashPassword(password), encryptTotpSecret(totpSecret), invitation.invitedByPlatformAdminId],
+      `INSERT INTO PlatformAdminAccounts (id, name, email, passwordHash, createdByPlatformAdminId)
+       VALUES (?, ?, ?, ?, ?)`,
+      [id, name.trim(), invitation.email, await hashPassword(password), invitation.invitedByPlatformAdminId],
     );
     await connection.execute('UPDATE PlatformAdminInvitations SET acceptedAt = UTC_TIMESTAMP() WHERE id = ?', [invitation.id]);
-    await connection.execute('INSERT INTO PlatformAuditEvents (id, platformAdminId, action, targetType, targetId, reason) VALUES (?, ?, ?, ?, ?, ?)', [randomUUID(), id, 'platform_admin.invitation_accepted', 'platform_admin', id, 'New platform administrator accepted an invitation and enrolled MFA']);
+    await connection.execute('INSERT INTO PlatformAuditEvents (id, platformAdminId, action, targetType, targetId, reason) VALUES (?, ?, ?, ?, ?, ?)', [randomUUID(), id, 'platform_admin.invitation_accepted', 'platform_admin', id, 'New platform administrator accepted an invitation and created a password-backed account']);
     await connection.commit();
     await createPlatformSession(id, res);
     res.status(201).json({ success: true });
   } catch (error: any) {
     await connection.rollback();
     console.error('Platform invitation acceptance failed:', error);
-    res.status(500).json({ error: error instanceof Error && error.message.includes('PLATFORM_MFA_ENCRYPTION_KEY') ? error.message : 'Could not accept this platform invitation.' });
+    res.status(500).json({ error: 'Could not accept this platform invitation.' });
   } finally { connection.release(); }
 });
 
@@ -2262,66 +2258,6 @@ app.post('/api/platform/admin-invitations', requirePlatformPermission('platform.
     console.error('Platform administrator invitation failed:', error);
     res.status(500).json({ error: 'Could not create this platform administrator invitation.' });
   }
-});
-
-app.post('/api/platform/admins/:id/mfa-reset', requirePlatformPermission('platform.settings.manage'), async (req, res) => {
-  const actor = (req as PlatformAuthenticatedRequest).platformAuth!;
-  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
-  if (reason.length < 5 || reason.length > 1000) return res.status(400).json({ error: 'Provide a reason of at least five characters.' });
-  try {
-    const [targets]: any = await pool.execute('SELECT id, email FROM PlatformAdminAccounts WHERE id = ? AND isActive = 1 LIMIT 1', [req.params.id]);
-    if (!targets.length) return res.status(404).json({ error: 'Active platform administrator not found.' });
-    if (!(await reserveAccountEmailRateLimit(null, targets[0].email, 'mfa_reset', req.ip))) return res.status(429).json({ code: 'EMAIL_RATE_LIMITED', error: 'Too many authenticator reset emails were requested. Try again later.' });
-    const token = randomBytes(32).toString('base64url');
-    const connection = await pool.getConnection();
-    try {
-      await connection.beginTransaction();
-      await connection.execute('UPDATE PlatformAdminMfaResets SET expiresAt = UTC_TIMESTAMP() WHERE platformAdminId = ? AND usedAt IS NULL', [req.params.id]);
-      await connection.execute('INSERT INTO PlatformAdminMfaResets (id, platformAdminId, tokenHash, requestedByPlatformAdminId, reason, expiresAt) VALUES (?, ?, ?, ?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR))', [randomUUID(), req.params.id, hashToken(token), actor.platformAdminId, reason]);
-      await connection.execute('INSERT INTO PlatformAuditEvents (id, platformAdminId, action, targetType, targetId, reason) VALUES (?, ?, ?, ?, ?, ?)', [randomUUID(), actor.platformAdminId, 'platform_admin.mfa_reset_requested', 'platform_admin', req.params.id, reason]);
-      await connection.commit();
-    } catch (error) { await connection.rollback(); throw error; }
-    finally { connection.release(); }
-    const resetPath = `/platform-admin?mfaReset=${encodeURIComponent(token)}`;
-    const delivery = await sendAccountLifecycleEmail(req, { workspaceId: null, recipientEmail: targets[0].email, type: 'mfa_reset', relatedEntityId: req.params.id, heading: 'Reset your TalentEdge authenticator', message: `A platform administrator initiated an authenticator reset. Reason: ${reason}`, actionLabel: 'Set up a new authenticator', actionUrl: resetPath, expiry: 'This reset link expires in one hour.', rateLimitReserved: true });
-    res.status(201).json({ email: targets[0].email, inviteUrl: `${req.protocol}://${req.get('host')}${resetPath}`, delivery });
-  } catch (error) { console.error('Platform MFA reset creation failed:', error); res.status(500).json({ error: 'Could not create an MFA reset link.' }); }
-});
-
-app.get('/api/platform/auth/mfa-resets/:token', async (req, res) => {
-  try {
-    const [rows]: any = await pool.execute(
-      `SELECT a.email FROM PlatformAdminMfaResets r JOIN PlatformAdminAccounts a ON a.id = r.platformAdminId
-       WHERE r.tokenHash = ? AND r.usedAt IS NULL AND r.expiresAt > UTC_TIMESTAMP() AND a.isActive = 1 LIMIT 1`,
-      [hashToken(String(req.params.token || ''))],
-    );
-    if (!rows.length) return res.status(404).json({ error: 'MFA reset link is invalid or expired.' });
-    res.json({ email: rows[0].email, totpSecret: generateTotpSecret() });
-  } catch (error) { console.error('Platform MFA reset lookup failed:', error); res.status(500).json({ error: 'Could not load MFA reset.' }); }
-});
-
-app.post('/api/platform/auth/mfa-resets/complete', async (req, res) => {
-  const { token, totpSecret, code } = req.body || {};
-  if (typeof token !== 'string' || typeof totpSecret !== 'string' || totpSecret.length < 24 || !verifyTotp(totpSecret, code)) return res.status(400).json({ error: 'Enter a valid authenticator code for the new secret.' });
-  const connection = await pool.getConnection();
-  try {
-    await connection.beginTransaction();
-    const [rows]: any = await connection.execute(
-      `SELECT r.id, r.platformAdminId, r.requestedByPlatformAdminId FROM PlatformAdminMfaResets r
-       JOIN PlatformAdminAccounts a ON a.id = r.platformAdminId
-       WHERE r.tokenHash = ? AND r.usedAt IS NULL AND r.expiresAt > UTC_TIMESTAMP() AND a.isActive = 1 LIMIT 1 FOR UPDATE`,
-      [hashToken(token)],
-    );
-    if (!rows.length) { await connection.rollback(); return res.status(400).json({ error: 'MFA reset link is invalid or expired.' }); }
-    const reset = rows[0];
-    await connection.execute('UPDATE PlatformAdminAccounts SET totpSecretEncrypted = ? WHERE id = ?', [encryptTotpSecret(totpSecret), reset.platformAdminId]);
-    await connection.execute('UPDATE PlatformAdminMfaResets SET usedAt = UTC_TIMESTAMP() WHERE id = ?', [reset.id]);
-    await connection.execute('DELETE FROM PlatformAdminSessions WHERE platformAdminId = ?', [reset.platformAdminId]);
-    await connection.execute('INSERT INTO PlatformAuditEvents (id, platformAdminId, action, targetType, targetId, reason) VALUES (?, ?, ?, ?, ?, ?)', [randomUUID(), reset.requestedByPlatformAdminId, 'platform_admin.mfa_reset_completed', 'platform_admin', reset.platformAdminId, 'Authenticator re-enrolled through one-time reset link']);
-    await connection.commit();
-    res.json({ success: true });
-  } catch (error) { await connection.rollback(); console.error('Platform MFA reset completion failed:', error); res.status(500).json({ error: 'Could not complete MFA reset.' }); }
-  finally { connection.release(); }
 });
 
 app.get('/api/platform/admins', requirePlatformPermission('platform.settings.manage'), async (_req, res) => {

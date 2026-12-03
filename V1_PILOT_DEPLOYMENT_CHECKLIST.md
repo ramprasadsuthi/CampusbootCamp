@@ -38,7 +38,6 @@ Set these in the host's secret/configuration manager. Never store actual secret 
 - [ ] `PUBLIC_APP_URL=https://<pilot-hostname>` with no trailing path.
 - [ ] `DB_HOST`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME` point to the production MySQL database. Use a least-privilege database account.
 - [ ] `AUTH_BOOTSTRAP_TOKEN` is a unique, long, private value for first-time setup only. Remove/rotate it after bootstrap if it is no longer needed.
-- [ ] `PLATFORM_MFA_ENCRYPTION_KEY` is a private random key of at least 32 characters. Keep a protected recovery copy separate from database backups.
 - [ ] `ALLOW_WORKSPACE_REGISTRATION=false`
 - [ ] `DB_BACKUP_DIR` points to the restricted backup volume (and `MYSQLDUMP_PATH` if `mysqldump` is not on `PATH`).
 
@@ -62,6 +61,7 @@ Set these in the host's secret/configuration manager. Never store actual secret 
 
   ```powershell
   npm run db:migrate-auth
+  npm run db:migrate-platform-admin-password-login
   npm run db:migrate-billing
   npm run db:migrate-email
   npm run db:migrate-workspace-names
@@ -91,8 +91,8 @@ Set these in the host's secret/configuration manager. Never store actual secret 
 
 ## 5. Create the platform and college administrators
 
-- [ ] Create the first platform administrator using `npm run platform-admin:create` in the protected deployment environment; enroll its MFA secret immediately and do not retain setup output in shared logs.
-- [ ] Sign in to `/platform-admin` and verify MFA works.
+- [ ] Create the first platform administrator using `npm run platform-admin:create` in the protected deployment environment.
+- [ ] Sign in to `/platform-admin` using the platform admin email and password.
 - [ ] Create the pilot college workspace and invite its first college administrator.
 - [ ] Confirm the invitation email is accepted by the provider and the secure link uses the production HTTPS hostname. If Resend is not enabled, deliver the one-time link manually through an approved private channel.
 - [ ] Have the college administrator accept the invite, set a unique password, and verify workspace name/role.
@@ -123,7 +123,7 @@ Perform these checks first in staging with non-production data. Record pass/fail
 ## 7. Security, privacy, and support readiness
 
 - [ ] Review the route/capability manifest in [API_AUTHORIZATION.md](API_AUTHORIZATION.md) against the pilot workflows.
-- [ ] Review workspace isolation, password/session handling, invitation/reset flows, production HTTPS/cookie settings, secrets, and admin MFA recovery.
+- [ ] Review workspace isolation, password/session handling, invitation/reset flows, production HTTPS/cookie settings, and secrets.
 - [ ] Confirm the college's notice/consent, data retention, deletion, and incident contacts for student records.
 - [ ] Define who receives support requests, how incidents are escalated, and how user access is disabled if an account is compromised.
 - [ ] Review dependency/security findings and document any accepted risks with an owner and due date.

@@ -1,7 +1,7 @@
 import React, { FormEvent, useEffect, useState } from 'react';
 import { SharedContentLibrary } from './SharedContentLibrary';
 import { Activity, AlertTriangle, ArrowLeft, ArrowUpRight, Building2, CheckCircle2, Copy, CreditCard, LoaderCircle, LogOut, Plus, Search, Shield, ShieldCheck, Users } from 'lucide-react';
-import { acceptCollegeAdminInvite, acceptPlatformAdminInvite, applySharedContent, completePlatformMfaReset, createPlatformAdminInvitation, createPlatformWorkspace, createSharedContentDraft, getCollegeAdminInvite, getPlatformAdminInvite, getPlatformAdmins, getPlatformAuditEvents, getPlatformMfaReset, getPlatformOverview, getPlatformPlans, getPlatformSession, getPlatformSubscriptionHistory, getPlatformWorkspace, getPlatformWorkspaces, getSharedContentApplications, getSharedContentRollout, getSharedContentVersion, getSharedContentVersions, inviteWorkspaceAdmin, platformLogin, platformLogout, publishSharedContent, requestPlatformMfaReset, resendWorkspaceAdminInvitation, revokeWorkspaceAdminInvitation, rollbackSharedContent, savePlatformPlan, saveSharedContentDraft, setPlatformAdminStatus, setPlatformWorkspaceStatus, setPlatformWorkspaceCurriculumMaterials, updatePlatformWorkspaceSubscription, SharedContentApplication, SharedContentRollout, SharedMaterialDraft, SharedContentVersion, PlatformPlan, PlatformSubscriptionChange } from '../services/platformAdmin';
+import { acceptCollegeAdminInvite, acceptPlatformAdminInvite, applySharedContent, createPlatformAdminInvitation, createPlatformWorkspace, createSharedContentDraft, getCollegeAdminInvite, getPlatformAdminInvite, getPlatformAdmins, getPlatformAuditEvents, getPlatformOverview, getPlatformPlans, getPlatformSession, getPlatformSubscriptionHistory, getPlatformWorkspace, getPlatformWorkspaces, getSharedContentApplications, getSharedContentRollout, getSharedContentVersion, getSharedContentVersions, inviteWorkspaceAdmin, platformLogin, platformLogout, publishSharedContent, resendWorkspaceAdminInvitation, revokeWorkspaceAdminInvitation, rollbackSharedContent, savePlatformPlan, saveSharedContentDraft, setPlatformAdminStatus, setPlatformWorkspaceStatus, setPlatformWorkspaceCurriculumMaterials, updatePlatformWorkspaceSubscription, SharedContentApplication, SharedContentRollout, SharedMaterialDraft, SharedContentVersion, PlatformPlan, PlatformSubscriptionChange } from '../services/platformAdmin';
 import { PlatformWorkspace } from '../services/platformAdmin';
 
 type PlatformUser = { id: string; name: string; email: string };
@@ -14,7 +14,6 @@ export const PlatformAdminApp: React.FC = () => {
   const query = new URLSearchParams(window.location.search);
   const inviteToken = query.get('invite') || '';
   const collegeInviteToken = query.get('collegeInvite') || '';
-  const mfaResetToken = query.get('mfaReset') || '';
   const [user, setUser] = useState<PlatformUser | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [activePage, setActivePage] = useState<'overview' | 'workspaces' | 'plans' | 'subscriptions' | 'admins' | 'audit' | 'content'>('overview');
@@ -27,8 +26,6 @@ export const PlatformAdminApp: React.FC = () => {
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
-  const [code, setCode] = useState('');
-  const [totpSecret, setTotpSecret] = useState('');
   const [collegeWorkspaceName, setCollegeWorkspaceName] = useState('');
   const [inviteLink, setInviteLink] = useState('');
   const [platformAdminEmail, setPlatformAdminEmail] = useState('');
@@ -41,12 +38,8 @@ export const PlatformAdminApp: React.FC = () => {
       getCollegeAdminInvite(collegeInviteToken).then((data) => { setEmail(data.email); setCollegeWorkspaceName(data.workspaceName); }).catch((err) => setError(err.message)).finally(() => setAuthLoading(false));
       return;
     }
-    if (mfaResetToken) {
-      getPlatformMfaReset(mfaResetToken).then((data) => { setEmail(data.email); setTotpSecret(data.totpSecret); }).catch((err) => setError(err.message)).finally(() => setAuthLoading(false));
-      return;
-    }
     if (inviteToken) {
-      getPlatformAdminInvite(inviteToken).then((data) => { setEmail(data.email); setTotpSecret(data.totpSecret); }).catch((err) => setError(err.message)).finally(() => setAuthLoading(false));
+      getPlatformAdminInvite(inviteToken).then((data) => { setEmail(data.email); }).catch((err) => setError(err.message)).finally(() => setAuthLoading(false));
       return;
     }
     getPlatformSession().then((session) => setUser(session.user)).catch(() => setUser(null)).finally(() => setAuthLoading(false));
@@ -61,24 +54,17 @@ export const PlatformAdminApp: React.FC = () => {
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setError(''); setNotice(''); setBusy(true);
     try {
-      if (mfaResetToken) {
-        await completePlatformMfaReset({ token: mfaResetToken, totpSecret, code });
-        window.history.replaceState({}, '', '/platform-admin');
-        setPassword(''); setCode(''); setTotpSecret('');
-        setNotice('Authenticator reset completed. Sign in again with your password and newly enrolled authenticator.');
-        return;
-      }
       if (collegeInviteToken) {
         await acceptCollegeAdminInvite({ token: collegeInviteToken, name, password });
         window.location.assign('/');
         return;
       }
       if (inviteToken) {
-        await acceptPlatformAdminInvite({ token: inviteToken, name, password, totpSecret, code });
+        await acceptPlatformAdminInvite({ token: inviteToken, name, password });
         const session = await getPlatformSession(); setUser(session.user); window.history.replaceState({}, '', '/platform-admin');
         return;
       }
-      await platformLogin(email, password, code);
+      await platformLogin(email, password);
       const session = await getPlatformSession(); setUser(session.user);
     } catch (err) { setError(err instanceof Error ? err.message : 'Could not complete this request.'); }
     finally { setBusy(false); }
@@ -137,12 +123,6 @@ export const PlatformAdminApp: React.FC = () => {
     try { await setPlatformAdminStatus(admin.id, !admin.isActive, reason); await loadConsole(); setNotice('Platform administrator access updated.'); }
     catch (err) { setError(err instanceof Error ? err.message : 'Could not update platform administrator.'); }
   };
-  const resetAdminMfa = async (admin: { id: string; email: string }) => {
-    const reason = window.prompt(`Reason for resetting MFA for ${admin.email} (required):`) || '';
-    if (reason.trim().length < 5) { setError('Enter a reason of at least five characters.'); return; }
-    try { const result = await requestPlatformMfaReset(admin.id, reason); setInviteLink(result.inviteUrl); setNotice(`One-hour authenticator reset link created for ${result.email}. Deliver it through your approved channel.`); }
-    catch (err) { setError(err instanceof Error ? err.message : 'Could not reset this authenticator.'); }
-  };
   const inviteWorkspaceAdminLink = async (id: string, address: string) => {
     setError(''); setNotice(''); setInviteLink('');
     try { const result = await inviteWorkspaceAdmin(id, address); setInviteLink(result.inviteUrl); setWorkspaceDetail(await getPlatformWorkspace(id)); await loadConsole(); setNotice(`College administrator invitation created for ${address}. Deliver it out of band.`); }
@@ -165,16 +145,16 @@ export const PlatformAdminApp: React.FC = () => {
 
   if (authLoading) return <FullScreenMessage>Loading platform administration…</FullScreenMessage>;
 
-  if (!user) return <main className="flex min-h-screen items-center justify-center bg-slate-950 px-4 py-10 text-slate-900"><section className="w-full max-w-md overflow-hidden rounded-3xl bg-white shadow-2xl"><div className="bg-indigo-700 p-7 text-white"><div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-indigo-100"><ShieldCheck size={17}/>TalentEdge · Platform</div><h1 className="mt-3 text-2xl font-extrabold">{collegeInviteToken ? 'Join your college workspace' : inviteToken ? 'Accept platform invitation' : mfaResetToken ? 'Reset authenticator' : 'Platform administration'}</h1><p className="mt-2 text-sm text-indigo-100">{collegeInviteToken ? `Set up the first administrator account for ${collegeWorkspaceName || 'your college'}.` : inviteToken ? 'Set up your account and enroll an authenticator before signing in.' : mfaResetToken ? 'An active Platform Admin authorized this one-time authenticator reset.' : 'Sign in with your separate platform account and authenticator code.'}</p></div><form onSubmit={(event) => void submit(event)} className="space-y-4 p-7">
+  if (!user) return <main className="flex min-h-screen items-center justify-center bg-slate-950 px-4 py-10 text-slate-900"><section className="w-full max-w-md overflow-hidden rounded-3xl bg-white shadow-2xl"><div className="bg-indigo-700 p-7 text-white"><div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-indigo-100"><ShieldCheck size={17}/>TalentEdge · Platform</div><h1 className="mt-3 text-2xl font-extrabold">{collegeInviteToken ? 'Join your college workspace' : inviteToken ? 'Accept platform invitation' : 'Platform administration'}</h1><p className="mt-2 text-sm text-indigo-100">{collegeInviteToken ? `Set up the first administrator account for ${collegeWorkspaceName || 'your college'}.` : inviteToken ? 'Set up your platform account with a password.' : 'Sign in with your platform email and password.'}</p></div><form onSubmit={(event) => void submit(event)} className="space-y-4 p-7">
     {collegeInviteToken && <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">Workspace: <strong>{collegeWorkspaceName || 'Loading…'}</strong><br/>Email: <strong>{email || 'Loading…'}</strong></p>}
-    {(inviteToken || mfaResetToken) && <><p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">{inviteToken ? 'Invited email:' : 'Account:'} <strong>{email || 'Loading…'}</strong></p><div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Add this secret to an authenticator app before entering the current six-digit code: <code className="mt-2 block select-all break-all font-bold">{totpSecret || 'Loading…'}</code><p className="mt-2">Use a time-based one-time password (TOTP) with 30-second codes.</p></div></>}
+    {inviteToken && <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">Invited email: <strong>{email || 'Loading…'}</strong></p>}
     {!collegeInviteToken && !inviteToken && <label className="block text-xs font-semibold text-slate-600">Email<input required type="email" autoComplete="username" className={`${inputClass} mt-1`} value={email} onChange={(event) => setEmail(event.target.value)}/></label>}
     {(collegeInviteToken || inviteToken) && <label className="block text-xs font-semibold text-slate-600">Full name<input required minLength={2} autoComplete="name" className={`${inputClass} mt-1`} value={name} onChange={(event) => setName(event.target.value)}/></label>}
-    {!mfaResetToken && <label className="block text-xs font-semibold text-slate-600">Password<input required minLength={12} type="password" autoComplete="current-password" className={`${inputClass} mt-1`} value={password} onChange={(event) => setPassword(event.target.value)}/><span className="mt-1 block text-[11px] text-slate-400">At least 12 characters.</span></label>}
-    {!collegeInviteToken && <label className="block text-xs font-semibold text-slate-600">Authenticator code<input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code" className={`${inputClass} mt-1 tracking-[0.3em]`} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}/></label>}
+    <label className="block text-xs font-semibold text-slate-600">Password<input required minLength={12} type="password" autoComplete="current-password" className={`${inputClass} mt-1`} value={password} onChange={(event) => setPassword(event.target.value)}/><span className="mt-1 block text-[11px] text-slate-400">At least 12 characters.</span></label>
+
     {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
     {notice && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
-    <button disabled={busy || ((inviteToken || mfaResetToken) && !totpSecret)} className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-bold text-white disabled:opacity-60">{busy && <LoaderCircle size={16} className="animate-spin"/>}{collegeInviteToken ? 'Create college administrator account' : inviteToken ? 'Set up platform account' : mfaResetToken ? 'Update authenticator' : 'Sign in securely'}</button>
+    <button disabled={busy} className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-bold text-white disabled:opacity-60">{busy && <LoaderCircle size={16} className="animate-spin"/>}{collegeInviteToken ? 'Create college administrator account' : inviteToken ? 'Create platform account' : 'Sign in'}</button>
     <a href="/" className="block text-center text-xs font-semibold text-slate-500 hover:text-indigo-600">Return to college sign-in</a>
   </form></section></main>;
 
@@ -192,7 +172,7 @@ export const PlatformAdminApp: React.FC = () => {
           <OperationalAlerts alerts={overview?.alerts || []} summary={overview?.alertSummary} onOpen={openWorkspace}/>
           <section className="rounded-2xl bg-white p-5 shadow-sm"><h2 className="font-bold">Subscription states</h2><div className="mt-3 flex flex-wrap gap-2">{overview?.subscriptions?.map((item: any) => <span key={item.status} className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700">{item.status.replaceAll('_',' ')} · {item.count}</span>)}</div><p className="mt-3 text-xs text-slate-500">Plan limits and features are configurable. College subscriptions are managed manually; pricing, invoicing, and payment processing are not enabled.</p></section>
           <WorkspaceDirectory rows={workspaces.slice(0, 8)} query={workspaceQuery} setQuery={setWorkspaceQuery} status={workspaceStatus} setStatus={setWorkspaceStatus} onOpen={openWorkspace} onCreate={createWorkspace} busy={busy}/>
-        </> : activePage === 'workspaces' ? <WorkspaceDirectory rows={workspaces} query={workspaceQuery} setQuery={setWorkspaceQuery} status={workspaceStatus} setStatus={setWorkspaceStatus} onOpen={openWorkspace} onCreate={createWorkspace} busy={busy}/> : activePage === 'admins' ? <section className="space-y-5 rounded-2xl bg-white p-5 shadow-sm"><div><p className="text-xs font-bold uppercase tracking-widest text-indigo-600">Access control</p><h1 className="mt-1 text-2xl font-extrabold">Platform administrators</h1><p className="mt-1 text-sm text-slate-500">Invite-only access. Accounts require a password and an authenticator code.</p></div><form onSubmit={(event) => void inviteAdmin(event)} className="flex flex-col gap-2 sm:flex-row"><input required type="email" value={platformAdminEmail} onChange={(event) => setPlatformAdminEmail(event.target.value)} placeholder="New platform admin email" className={`${inputClass} flex-1`}/><button disabled={busy} className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white"><Plus size={16}/>Create invite</button></form><AdminTable rows={admins} onToggle={toggleAdmin} onResetMfa={resetAdminMfa}/></section> : activePage === 'audit' ? <PlatformAuditLog/> : <SharedContentLibrary/>}
+        </> : activePage === 'workspaces' ? <WorkspaceDirectory rows={workspaces} query={workspaceQuery} setQuery={setWorkspaceQuery} status={workspaceStatus} setStatus={setWorkspaceStatus} onOpen={openWorkspace} onCreate={createWorkspace} busy={busy}/> : activePage === 'admins' ? <section className="space-y-5 rounded-2xl bg-white p-5 shadow-sm"><div><p className="text-xs font-bold uppercase tracking-widest text-indigo-600">Access control</p><h1 className="mt-1 text-2xl font-extrabold">Platform administrators</h1><p className="mt-1 text-sm text-slate-500">Invite-only access. Accounts use email and password sign-in.</p></div><form onSubmit={(event) => void inviteAdmin(event)} className="flex flex-col gap-2 sm:flex-row"><input required type="email" value={platformAdminEmail} onChange={(event) => setPlatformAdminEmail(event.target.value)} placeholder="New platform admin email" className={`${inputClass} flex-1`}/><button disabled={busy} className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white"><Plus size={16}/>Create invite</button></form><AdminTable rows={admins} onToggle={toggleAdmin}/></section> : activePage === 'audit' ? <PlatformAuditLog/> : <SharedContentLibrary/>}
       </main>
     </div>
   </div>;
@@ -345,7 +325,7 @@ const ReadinessItem: React.FC<{ label: string; complete: boolean; detail: string
   <div className="min-w-0 flex-1"><p className="text-xs font-semibold text-slate-800">{label}{optional && <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[9px] uppercase tracking-wide text-slate-500">Recommended</span>}</p><p className="mt-1 text-[11px] text-slate-500">{detail}</p></div>
 </div>;
 
-const AdminTable: React.FC<{ rows: Array<{ id: string; name: string; email: string; isActive: boolean; lastLoginAt: string | null; createdAt: string }>; onToggle: (admin: { id: string; isActive: boolean }) => void; onResetMfa: (admin: { id: string; email: string }) => void }> = ({ rows, onToggle, onResetMfa }) => <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead className="bg-slate-50 text-[10px] uppercase text-slate-500"><tr>{['Administrator','Status','Last sign in','Access','MFA'].map((text) => <th key={text} className="px-3 py-3">{text}</th>)}</tr></thead><tbody className="divide-y divide-slate-100">{rows.map((admin) => <tr key={admin.id}><td className="px-3 py-3"><strong className="block">{admin.name}</strong><span className="text-xs text-slate-500">{admin.email}</span></td><td className="px-3 py-3">{admin.isActive ? 'Active' : 'Inactive'}</td><td className="px-3 py-3">{admin.lastLoginAt || 'Never'}</td><td className="px-3 py-3"><button onClick={() => onToggle(admin)} className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold">{admin.isActive ? 'Deactivate' : 'Activate'}</button></td><td className="px-3 py-3"><button disabled={!admin.isActive} onClick={() => onResetMfa(admin)} className="rounded-lg border border-amber-200 px-2.5 py-1.5 text-xs font-semibold text-amber-800 disabled:opacity-40">Reset MFA</button></td></tr>)}</tbody></table></div>;
+const AdminTable: React.FC<{ rows: Array<{ id: string; name: string; email: string; isActive: boolean; lastLoginAt: string | null; createdAt: string }>; onToggle: (admin: { id: string; isActive: boolean }) => void }> = ({ rows, onToggle }) => <div className="overflow-x-auto"><table className="w-full min-w-[620px] text-left text-sm"><thead className="bg-slate-50 text-[10px] uppercase text-slate-500"><tr>{['Administrator','Status','Last sign in','Access'].map((text) => <th key={text} className="px-3 py-3">{text}</th>)}</tr></thead><tbody className="divide-y divide-slate-100">{rows.map((admin) => <tr key={admin.id}><td className="px-3 py-3"><strong className="block">{admin.name}</strong><span className="text-xs text-slate-500">{admin.email}</span></td><td className="px-3 py-3">{admin.isActive ? 'Active' : 'Inactive'}</td><td className="px-3 py-3">{admin.lastLoginAt || 'Never'}</td><td className="px-3 py-3"><button onClick={() => onToggle(admin)} className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold">{admin.isActive ? 'Deactivate' : 'Activate'}</button></td></tr>)}</tbody></table></div>;
 
 const SubscriptionHistoryPage: React.FC = () => {
   const [workspaces, setWorkspaces] = useState<PlatformWorkspace[]>([]);
