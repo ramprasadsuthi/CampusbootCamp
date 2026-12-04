@@ -12,6 +12,7 @@ import { hasPlatformPermission, hasWorkspacePermission, SUBSCRIPTION_PLANS, type
 import { createHash, createHmac, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { explainReadiness, READINESS_MODEL_VERSION } from './src/utils/readinessScore';
+import { buildPersonalizedRecommendation } from './src/utils/personalizedRecommendation';
 
 dotenv.config();
 
@@ -5317,32 +5318,37 @@ app.get('/api/analytics/dashboard', requireWorkspacePermission('analytics.read_a
     const settings = settingsRows[0] ? parseStoredJson<any>(settingsRows[0].settingsJson, {}) : {};
     const atRiskBelow = Number.isInteger(settings.atRiskBelow) ? settings.atRiskBelow : 65;
     const tierOneAtOrAbove = Number.isInteger(settings.tierOneAtOrAbove) ? settings.tierOneAtOrAbove : 80;
-    const [distributionRows]: any = profile.batchId
-      ? await pool.execute(
-        `SELECT COUNT(*) AS total,
-           SUM(sp.placementReadinessScore >= ?) AS tierOne,
-           SUM(sp.placementReadinessScore >= ? AND sp.placementReadinessScore < ?) AS tierTwo,
-           SUM(sp.placementReadinessScore < ?) AS atRisk
-         FROM WorkspaceStudentProfiles sp
-         JOIN WorkspaceMemberships wm ON wm.workspaceId = sp.workspaceId AND wm.userId = sp.userId AND wm.role = 'student' AND wm.status = 'active'
-         WHERE sp.workspaceId = ? AND sp.batchId = ?`,
-        [tierOneAtOrAbove, atRiskBelow, tierOneAtOrAbove, atRiskBelow, auth.workspaceId, profile.batchId],
-      )
-      : await pool.execute(
-        `SELECT COUNT(*) AS total,
-           SUM(sp.placementReadinessScore >= ?) AS tierOne,
-           SUM(sp.placementReadinessScore >= ? AND sp.placementReadinessScore < ?) AS tierTwo,
-           SUM(sp.placementReadinessScore < ?) AS atRisk
-         FROM WorkspaceStudentProfiles sp
-         JOIN WorkspaceMemberships wm ON wm.workspaceId = sp.workspaceId AND wm.userId = sp.userId AND wm.role = 'student' AND wm.status = 'active'
-         WHERE sp.workspaceId = ? AND sp.userId = ?`,
-        [tierOneAtOrAbove, atRiskBelow, tierOneAtOrAbove, atRiskBelow, auth.workspaceId, studentId],
-      );
-    const distribution = [
-      { name: `Tier 1 Ready (≥${tierOneAtOrAbove}%)`, value: Number(distributionRows[0]?.tierOne) || 0, color: '#10B981' },
-      { name: `Tier 2 Ready (${atRiskBelow}–${tierOneAtOrAbove - 1}%)`, value: Number(distributionRows[0]?.tierTwo) || 0, color: '#3B82F6' },
-      { name: `At Risk (<${atRiskBelow}%)`, value: Number(distributionRows[0]?.atRisk) || 0, color: '#F43F5E' },
-    ];
+    let distribution: Array<{ name: string; value: number; color: string }> | undefined;
+    let batchStudentCount: number | undefined;
+    if (auth.role === 'college_admin') {
+      const [distributionRows]: any = profile.batchId
+        ? await pool.execute(
+          `SELECT COUNT(*) AS total,
+             SUM(sp.placementReadinessScore >= ?) AS tierOne,
+             SUM(sp.placementReadinessScore >= ? AND sp.placementReadinessScore < ?) AS tierTwo,
+             SUM(sp.placementReadinessScore < ?) AS atRisk
+           FROM WorkspaceStudentProfiles sp
+           JOIN WorkspaceMemberships wm ON wm.workspaceId = sp.workspaceId AND wm.userId = sp.userId AND wm.role = 'student' AND wm.status = 'active'
+           WHERE sp.workspaceId = ? AND sp.batchId = ?`,
+          [tierOneAtOrAbove, atRiskBelow, tierOneAtOrAbove, atRiskBelow, auth.workspaceId, profile.batchId],
+        )
+        : await pool.execute(
+          `SELECT COUNT(*) AS total,
+             SUM(sp.placementReadinessScore >= ?) AS tierOne,
+             SUM(sp.placementReadinessScore >= ? AND sp.placementReadinessScore < ?) AS tierTwo,
+             SUM(sp.placementReadinessScore < ?) AS atRisk
+           FROM WorkspaceStudentProfiles sp
+           JOIN WorkspaceMemberships wm ON wm.workspaceId = sp.workspaceId AND wm.userId = sp.userId AND wm.role = 'student' AND wm.status = 'active'
+           WHERE sp.workspaceId = ? AND sp.userId = ?`,
+          [tierOneAtOrAbove, atRiskBelow, tierOneAtOrAbove, atRiskBelow, auth.workspaceId, studentId],
+        );
+      distribution = [
+        { name: `Tier 1 Ready (≥${tierOneAtOrAbove}%)`, value: Number(distributionRows[0]?.tierOne) || 0, color: '#10B981' },
+        { name: `Tier 2 Ready (${atRiskBelow}–${tierOneAtOrAbove - 1}%)`, value: Number(distributionRows[0]?.tierTwo) || 0, color: '#3B82F6' },
+        { name: `At Risk (<${atRiskBelow}%)`, value: Number(distributionRows[0]?.atRisk) || 0, color: '#F43F5E' },
+      ];
+      batchStudentCount = Number(distributionRows[0]?.total) || 0;
+    }
     res.json({
       studentName: profile.studentName,
       readinessScore: Number(profile.placementReadinessScore) || 0,
@@ -5358,8 +5364,8 @@ app.get('/api/analytics/dashboard', requireWorkspacePermission('analytics.read_a
       },
       trend,
       topics,
-      distribution,
-      batchStudentCount: Number(distributionRows[0]?.total) || 0,
+      skillMilestonePercent: tierOneAtOrAbove,
+      ...(distribution ? { distribution, batchStudentCount } : {}),
     });
   } catch (error) {
     console.error('Analytics dashboard query failed:', error);
@@ -5408,13 +5414,9 @@ Provide a structured, encouraging 3-step practice plan. Do not include names or 
       });
     }
 
-    // High quality rule-based fallback
+    // Score-based guidance remains useful when external AI is unavailable.
     return res.json({
-      recommendation: `### Personalized Placement Strategy
-- **Immediate Coding Remediation (2 hrs/day)**: Focus on ${(weakAreas && weakAreas[0]) || 'Dynamic Programming and Two-Pointer'} problems on LeetCode/HackerRank. Prioritize classic 1D array transformations commonly tested in TCS NQT & Infosys DSE rounds.
-- **Aptitude Precision Drill (1 hr/day)**: Practice 25 timed MCQs daily on ${(weakAreas && weakAreas[1]) || 'Time & Work, Permutations, and Syllogisms'}. Target speed threshold under 75 seconds per question.
-- **Technical & SQL Revision (45 mins/day)**: Review DBMS indexing, GROUP BY with HAVING clauses, and 2nd Normal Form explanations for technical panel interviews.
-- **Company Specific Target**: For ${targetCompanies?.[0] || 'TCS NQT'}, ensure zero negative marking in the Foundation Section to qualify for the Digital / Prime interview track.`,
+      recommendation: buildPersonalizedRecommendation({ scores, weakAreas, targetCompanies }),
       generatedByAI: false,
     });
   } catch (error) {

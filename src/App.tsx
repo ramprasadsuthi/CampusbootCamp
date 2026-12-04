@@ -511,7 +511,12 @@ export default function App() {
         );
 
       case 'analytics':
-        return <AnalyticsDashboard student={selectedStudent} />;
+        return <AnalyticsDashboard
+          student={selectedStudent}
+          isCollegeAdmin={currentRole === 'admin'}
+          isStudent={currentRole === 'student'}
+          onOpenAssessments={() => setActiveTab('assessments')}
+        />;
 
       case 'batches':
       case 'students':

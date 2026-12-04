@@ -27,6 +27,8 @@ import {
   Award,
   Brain,
   Code2,
+  Target,
+  ArrowRight,
   LoaderCircle,
 } from 'lucide-react';
 import { fetchAnalyticsDashboard, AnalyticsDashboardData } from '../services/api';
@@ -34,9 +36,12 @@ import { StudentProfile } from '../types';
 
 interface AnalyticsDashboardProps {
   student: StudentProfile;
+  isCollegeAdmin?: boolean;
+  isStudent?: boolean;
+  onOpenAssessments?: () => void;
 }
 
-export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ student }) => {
+export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ student, isCollegeAdmin = false, isStudent = false, onOpenAssessments }) => {
   const [analytics, setAnalytics] = useState<AnalyticsDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -63,6 +68,19 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ student 
     { subject: 'Tech Interview', student: analytics.metrics.techInterview, fullMark: 100 },
     { subject: 'HR STAR', student: analytics.metrics.hrInterview, fullMark: 100 },
   ] : [], [analytics]);
+  const nextSkillFocus = useMemo(() => {
+    if (!analytics) return null;
+    return [
+      { label: 'Coding & DSA', score: analytics.metrics.coding },
+      { label: 'Aptitude & Math', score: analytics.metrics.aptitude },
+      { label: 'Reasoning Logic', score: analytics.metrics.reasoning },
+      { label: 'SQL & Database', score: analytics.metrics.sql },
+      { label: 'CS Fundamentals', score: analytics.metrics.csFundamentals },
+      { label: 'Communication', score: analytics.metrics.communication },
+      { label: 'Technical Interview', score: analytics.metrics.techInterview },
+      { label: 'HR Interview (STAR)', score: analytics.metrics.hrInterview },
+    ].sort((left, right) => left.score - right.score)[0];
+  }, [analytics]);
 
   if (loading) return <div role="status" className="flex min-h-64 items-center justify-center gap-2 text-sm text-slate-500"><LoaderCircle className="h-4 w-4 animate-spin" />Loading saved analytics…</div>;
   if (error) return <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-300">{error}</div>;
@@ -75,7 +93,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ student 
         <div>
           <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-bold mb-2">
             <BarChart3 className="w-3.5 h-3.5" />
-            <span>Batch & Individual Analytics</span>
+            <span>{isCollegeAdmin ? 'College & Batch Analytics' : isStudent ? 'Your Learning Analytics' : 'Individual Student Analytics'}</span>
           </div>
           <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
             Placement Readiness & Performance Telemetry
@@ -212,9 +230,9 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ student 
         </div>
       </div>
 
-      {/* Row 2: Topic-wise Performance Bars & Placement Batch Distribution */}
+      {/* Row 2: Topic performance and role-appropriate next insight */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left: Topic Performance Bar Chart (8 Cols) */}
+        {/* Topic Performance Bar Chart */}
         <div className="lg:col-span-8 bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <div>
@@ -251,15 +269,14 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ student 
           </div>
         </div>
 
-        {/* Right: Batch Placement Distribution Pie (4 Cols) */}
-        <div className="lg:col-span-4 bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4">
+        {isCollegeAdmin ? <div className="lg:col-span-4 bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <Award className="w-5 h-5 text-emerald-500" />
                 <span>Batch Readiness Distribution</span>
               </h2>
-              <p className="text-xs text-slate-500">{analytics.batchStudentCount} active students in this batch</p>
+              <p className="text-xs text-slate-500">{analytics.batchStudentCount ?? 0} active students in this batch</p>
             </div>
           </div>
 
@@ -267,7 +284,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ student 
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
-                  data={analytics.distribution}
+                  data={analytics.distribution || []}
                   dataKey="value"
                   nameKey="name"
                   cx="50%"
@@ -278,7 +295,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ student 
                   label={({ name, percent }) => `${name.split(' ')[0]} ${(percent * 100).toFixed(0)}%`}
                   labelLine={false}
                 >
-                  {analytics.distribution.map((entry, index) => (
+                  {(analytics.distribution || []).map((entry, index) => (
                     <Cell key={`cell-${index}`} fill={entry.color} />
                   ))}
                 </Pie>
@@ -296,7 +313,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ student 
           </div>
 
           <div className="space-y-1.5 pt-1">
-            {analytics.distribution.map((item, idx) => (
+            {(analytics.distribution || []).map((item, idx) => (
               <div key={idx} className="flex items-center justify-between text-xs">
                 <div className="flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: item.color }} />
@@ -306,7 +323,33 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ student 
               </div>
             ))}
           </div>
-        </div>
+        </div> : <section className="lg:col-span-4 flex flex-col rounded-3xl border border-indigo-100 bg-gradient-to-br from-white via-indigo-50/60 to-sky-50/70 p-6 shadow-xs dark:border-indigo-900/60 dark:from-slate-900 dark:via-indigo-950/30 dark:to-slate-900">
+          <div className="flex items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300"><Target className="h-5 w-5" /></span>
+            <div>
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">{isStudent ? 'Your Next Skill Focus' : 'Individual Skill Focus'}</h2>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">A personal milestone based on your current skill scores.</p>
+            </div>
+          </div>
+          {nextSkillFocus && <>
+            <div className="mt-6 flex items-end justify-between gap-3">
+              <div><p className="text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-300">Focus area</p><h3 className="mt-1 text-lg font-extrabold text-slate-900 dark:text-white">{nextSkillFocus.label}</h3></div>
+              <p className="shrink-0 text-3xl font-black tracking-tight text-indigo-700 dark:text-indigo-300">{nextSkillFocus.score}<span className="text-base">%</span></p>
+            </div>
+            <div className="mt-4">
+              <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold"><span className="text-slate-500 dark:text-slate-400">Current score</span><span className="text-slate-700 dark:text-slate-200">Next milestone: {analytics.skillMilestonePercent ?? 80}%</span></div>
+              <div className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700"><div className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-sky-500 transition-all" style={{ width: `${Math.min(100, nextSkillFocus.score / (analytics.skillMilestonePercent ?? 80) * 100)}%` }} /></div>
+            </div>
+            <p className="mt-4 rounded-xl border border-indigo-100 bg-white/80 p-3 text-xs leading-5 text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200">
+              {nextSkillFocus.score < (analytics.skillMilestonePercent ?? 80)
+                ? `Build ${Math.ceil((analytics.skillMilestonePercent ?? 80) - nextSkillFocus.score)} more points in ${nextSkillFocus.label} to reach your next skill milestone.`
+                : `All skill areas meet the ${analytics.skillMilestonePercent ?? 80}% milestone. Keep practicing ${nextSkillFocus.label} to strengthen consistency.`}
+            </p>
+          </>}
+          <button type="button" onClick={onOpenAssessments} className="mt-auto inline-flex items-center gap-2 self-start pt-5 text-xs font-bold text-indigo-700 hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200">
+            {isStudent ? 'Review your assessments' : 'View assessment plan'} <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        </section>}
       </div>
     </div>
   );

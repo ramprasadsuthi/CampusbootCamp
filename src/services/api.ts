@@ -1,3 +1,5 @@
+import { buildPersonalizedRecommendation } from '../utils/personalizedRecommendation';
+
 export interface AiRecommendationResponse {
   recommendation: string;
   generatedByAI: boolean;
@@ -68,11 +70,7 @@ export async function fetchAiRecommendations(params: {
     if (err instanceof PlanLimitReachedError) throw err;
     console.warn('Fallback to local recommendation:', err);
     return {
-      recommendation: `### 🎯 High-Impact Placement Action Plan for ${params.studentName}
-- **Algorithmic Focus (90 mins/day)**: Prioritize **${params.weakAreas[0] || 'Dynamic Programming'}** on LeetCode/HackerRank. Work through 3 problems daily: 1 Easy, 1 Medium, 1 Standard Company Previous Question.
-- **Speed Aptitude Drills (45 mins/day)**: Practice 20 questions timed at 60 seconds per question on **${params.weakAreas[1] || 'Time & Work & Probability'}** to ensure clearing TCS NQT cognitive thresholds.
-- **Interview Whiteboarding**: Practice speaking through edge cases (empty arrays, duplicate elements) out loud before writing line 1.
-- **Company Alignment**: You are in a prime position for **TCS Digital (7 LPA)** and **Accenture Advanced App Engineering (6.5 LPA)**. Aim for 100% test case pass rate in Day 37 & Day 40 simulations.`,
+      recommendation: buildPersonalizedRecommendation({ scores: params.scores, weakAreas: params.weakAreas, targetCompanies: params.targetCompanies }),
       generatedByAI: false,
     };
   }
@@ -194,8 +192,9 @@ export interface AnalyticsDashboardData {
   metrics: Record<string, number>;
   trend: Array<{ day: string; studentScore: number; codingScore: number | null; benchmark: number }>;
   topics: Array<{ topic: string; score: number; target: number }>;
-  distribution: Array<{ name: string; value: number; color: string }>;
-  batchStudentCount: number;
+  distribution?: Array<{ name: string; value: number; color: string }>;
+  batchStudentCount?: number;
+  skillMilestonePercent?: number;
 }
 
 export async function fetchAnalyticsDashboard(studentId: string): Promise<AnalyticsDashboardData> {

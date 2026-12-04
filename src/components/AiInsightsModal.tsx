@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import DOMPurify from 'dompurify';
+import { marked } from 'marked';
 import {
   Sparkles,
   Brain,
@@ -20,6 +22,14 @@ import {
   fetchPendingReadinessPredictions,
 } from '../services/api';
 import { StudentProfile } from '../types';
+
+const renderRecommendation = (source: string) => DOMPurify.sanitize(marked.parse(source, { async: false, gfm: true, breaks: true }), {
+  ALLOWED_TAGS: ['h1', 'h2', 'h3', 'h4', 'p', 'br', 'strong', 'b', 'em', 'i', 'ul', 'ol', 'li', 'a', 'blockquote', 'code', 'pre', 'hr'],
+  ALLOWED_ATTR: ['href', 'title', 'target', 'rel'],
+  ALLOW_DATA_ATTR: false,
+  FORBID_TAGS: ['script', 'style', 'iframe', 'form', 'input', 'button', 'object', 'embed', 'svg'],
+  FORBID_ATTR: ['style', 'srcdoc', 'onerror', 'onclick', 'onload'],
+});
 
 interface AiInsightsModalProps {
   student: StudentProfile;
@@ -56,6 +66,18 @@ export const AiInsightsModal: React.FC<AiInsightsModalProps> = ({
   }, [isOpen, canRecordOutcome]);
 
   if (!isOpen) return null;
+
+  const firstName = student.name.trim().split(/\s+/)[0] || 'there';
+  const focusAreas = [
+    { label: 'Coding & DSA', score: student.metrics.coding },
+    { label: 'Aptitude', score: student.metrics.aptitude },
+    { label: 'Reasoning', score: student.metrics.reasoning },
+    { label: 'SQL', score: student.metrics.sql },
+    { label: 'CS fundamentals', score: student.metrics.csFundamentals },
+    { label: 'Communication', score: student.metrics.communication },
+    { label: 'Technical interview', score: student.metrics.techInterview },
+    { label: 'HR interview', score: student.metrics.hrInterview },
+  ].sort((a, b) => Number(a.score || 0) - Number(b.score || 0)).slice(0, 3);
 
   const handleRunDoctor = async () => {
     setLoading(true);
@@ -212,9 +234,8 @@ export const AiInsightsModal: React.FC<AiInsightsModalProps> = ({
                 <p>
                   Readiness: <strong>{student.placementReadinessScore}%</strong> | Coding: <strong>{student.metrics.coding}%</strong> | Aptitude: <strong>{student.metrics.aptitude}%</strong>
                 </p>
-                <p className="mt-1 text-slate-500">
-                  Identified Gaps: {student.weakAreas.join(', ')}
-                </p>
+                <p className="mt-1 text-slate-500">{student.weakAreas.length ? `Profile gaps: ${student.weakAreas.slice(0, 4).join(', ')}` : 'No specific gaps are recorded yet; the focus areas below are ranked from current skill scores.'}</p>
+                <div className="mt-3 flex flex-wrap gap-2">{focusAreas.map((area) => <span key={area.label} className="rounded-full border border-indigo-100 bg-white px-2.5 py-1 text-[10px] font-bold text-slate-700 dark:border-indigo-900 dark:bg-slate-900 dark:text-slate-200">Focus · {area.label} {Math.round(Number(area.score) || 0)}%</span>)}</div>
               </div>
 
               <div className="flex justify-end">
@@ -229,10 +250,10 @@ export const AiInsightsModal: React.FC<AiInsightsModalProps> = ({
               </div>
 
               {doctorResponse && (
-                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-2 animate-fadeIn text-xs text-slate-800 dark:text-slate-200 whitespace-pre-line leading-relaxed">
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{doctorGeneratedByAI ? 'AI generated · review before use' : 'Local rule-based guidance'}</p>
-                  {doctorResponse}
-                </div>
+                <section className="animate-fadeIn overflow-hidden rounded-2xl border border-indigo-100 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
+                  <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-indigo-50/70 px-5 py-3 dark:border-slate-800 dark:bg-indigo-950/30"><div><h3 className="text-sm font-extrabold text-slate-900 dark:text-white">{firstName}&apos;s personalized action plan</h3><p className="mt-0.5 text-[11px] text-slate-500">Based on your current readiness and skill indicators.</p></div><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${doctorGeneratedByAI ? 'bg-violet-100 text-violet-800 dark:bg-violet-950/50 dark:text-violet-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>{doctorGeneratedByAI ? 'AI generated · review' : 'Personalized score-based guidance'}</span></header>
+                  <article className="lesson-rich-content p-5 text-sm leading-7 text-slate-700 dark:text-slate-200" dangerouslySetInnerHTML={{ __html: renderRecommendation(doctorResponse) }} />
+                </section>
               )}
             </div>
           )}
@@ -318,10 +339,23 @@ export const AiInsightsModal: React.FC<AiInsightsModalProps> = ({
               </div>
 
               {trainerSummary && (
-                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-2 text-xs text-slate-800 dark:text-slate-200 whitespace-pre-line leading-relaxed animate-fadeIn">
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{trainerGeneratedByAI ? 'AI generated · review before use' : 'Local rule-based guidance'}</p>
-                  {trainerSummary}
-                </div>
+                <section className="overflow-hidden rounded-2xl border border-indigo-100 bg-white shadow-sm animate-fadeIn dark:border-slate-700 dark:bg-slate-900">
+                  <header className="border-b border-indigo-100 bg-indigo-50/70 px-5 py-4 dark:border-slate-700 dark:bg-slate-800/70">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                      {trainerGeneratedByAI ? 'AI generated · review before use' : 'Local rule-based guidance'}
+                    </p>
+                    <h3 className="mt-1 text-sm font-bold text-slate-900 dark:text-white">
+                      Trainer action plan{student.batch ? ` · ${student.batch}` : ''}
+                    </h3>
+                    <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                      Suggested group activities to help focus the next training sprint.
+                    </p>
+                  </header>
+                  <article
+                    className="lesson-rich-content px-5 py-4 text-sm leading-7 text-slate-700 dark:text-slate-200"
+                    dangerouslySetInnerHTML={{ __html: renderRecommendation(trainerSummary) }}
+                  />
+                </section>
               )}
             </div>
           )}
