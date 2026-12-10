@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  GraduationCap,
   Bell,
   Sparkles,
   Sun,
@@ -60,9 +59,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         </button>
 
         <div className="flex items-center space-x-2.5">
-          <div className="bg-indigo-600 h-9 w-9 rounded-lg flex items-center justify-center text-white font-bold text-base shadow-xs shrink-0">
-            T
-          </div>
+          <img src="/assets/talentedge-logo.png" alt="Talent Edge logo" className="h-10 w-10 object-contain shrink-0" />
           <div className="flex flex-col justify-center">
             <h1 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white tracking-tight flex items-center gap-1.5 leading-tight">
               <span>Talent Edge</span>

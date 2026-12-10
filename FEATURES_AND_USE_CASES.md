@@ -1,158 +1,116 @@
-# TalentEdge: Major Features and Top Use Cases
+# TalentEdge: High-Level Features and Use Cases
 
-**Reviewed version:** `0e46df0` (`v1 Pilot version`)  
-**Product:** College-first placement-readiness and placement-program operations portal.
+**Reviewed against the current source:** 4 December 2026
 
-This overview reflects the current source, API authorization map, feature guide, and pilot documentation. Integrations such as email, AI, code execution, and payment processing require separate provider setup before they are available in a deployment.
+**Product:** College-first placement-readiness and training operations platform.
 
-## Major features
+TalentEdge gives colleges a workspace to run a structured placement-preparation program. Students follow the learning path and track their own results; trainers and college administrators manage their permitted cohorts; platform administrators manage shared content and platform operations.
 
-### 1. Role-based, college workspaces
+## High-level feature list
 
-- Separate college workspaces isolate each institution's users, students, batches, learning activity, interviews, and reports.
-- College roles cover students, trainers, interview panelists, and college administrators. A separate platform administrator role operates the platform console.
-- The server enforces role capabilities and workspace/resource scope on protected APIs; platform administration uses a separate session and permission registry.
-- Invitation-based onboarding, password reset/change, member activation/deactivation, role and batch assignment, and workspace audit history support account lifecycle management.
+### 1. College workspaces and role-based access
 
-### 2. Student placement-readiness journey
+- Separate college workspaces keep members, students, batches, learning activity, assessments, interviews, and reports scoped to each institution.
+- The college roles are student, trainer, interview panelist, and college administrator. Platform administrators use a separate platform console and account system.
+- Workspace members can be invited, assigned a role and batch, activated or deactivated, and supported with password-reset and account-management flows.
+- Protected APIs enforce role, workspace, and assignment permissions. Workspace and platform audit records provide an activity history.
 
-- A student dashboard brings together assigned learning, assessment activity, progress, interview results, trainer feedback, profile, and readiness indicators.
-- The 40-day curriculum covers technical training (days 1–18), aptitude/reasoning (19–26), HR/communication (27–30), technical revision/core CS (31–36), and placement simulation (37–40).
-- Students can open workspace materials and learning checks and save supported curriculum/material progress.
-- Student profiles show competency factors, strengths/development areas, interview feedback, and readiness classifications.
+### 2. Student placement-readiness program
+
+- A student dashboard brings together curriculum progress, upcoming assessments, interview activity, feedback, and readiness details.
+- The 40-day roadmap covers technical training, aptitude and reasoning, communication and HR, core CS revision, and placement simulations.
+- Students can open text lessons, video links, and PDF materials, complete learning checks, and record supported day and material progress.
+- Learning materials have concise cards and course viewers; progress is saved to the student account. Material review is self-reported.
 
 ### 3. Assessments and coding practice
 
-- College administrators/trainers can create or manage assessments within their permitted scope; students take assigned assessments and review released results.
-- Assessment workflows support question sections, versions, availability/due dates, attempt rules, late submissions, scoring, trainer review, and result release.
-- MCQ scoring is server-side. Coding runs are sent to a separately hosted Judge0 service with server-owned tests and configured resource limits; the integration must be configured and secured by the operator.
+- Students take assigned assessments and review results when released. Supported questions include multiple choice and coding questions.
+- Trainers and college administrators can manage assessments within their assigned scope, review submissions, adjust scores, provide feedback, and release results.
+- Assessments support versions, scheduling, due dates, attempt limits, late-submission settings, and result-release rules.
+- Students can see attempt counts and their best result for an assessment.
+- The coding sandbox and coding assessments send programs to a separately configured Judge0-compatible service. Test cases and execution limits are enforced server-side.
 
-### 4. Batch, curriculum, and student management
+### 4. College cohort and curriculum administration
 
-- College teams create and manage batches, enroll/invite students, assign trainers, and review student records within the workspace.
-- Trainers see students and batches allowed by their assignments.
-- Workspace learning materials can be created, edited, archived, and assigned; student progress is stored separately from material definitions.
+- College administrators manage batches, student records, workspace members, trainer assignments, and permitted settings. Trainers work with their assigned students and batches.
+- Platform-shared materials are centrally authored and released by platform administrators. College administrators can hide or unhide shared items for their students.
+- College-added materials remain disabled unless a platform administrator enables the setting. College administrators cannot edit centrally shared materials during the pilot.
 
-### 5. Interview scheduling and evaluation
+### 5. Interview workflow
 
-- Administrators maintain panelists and schedule, update, or cancel technical and HR interviews.
-- Assigned panelists view their interviews and submit rubric evaluations and remarks.
-- Students can view their schedules, evaluation results, and follow-up information. Administrators can review schedule history and interview reports.
+- College administrators maintain interview panelists and schedule, update, cancel, and follow up on technical and HR interviews.
+- Panelists see their assigned interviews and submit rubric evaluations and remarks.
+- Students can review their interview schedules, scores, feedback, and follow-up information.
 
-### 6. Analytics, reports, and exports
+### 6. Student and institution analytics
 
-- Dashboards and reports summarize batch/student progress, assessment activity, interview activity, and (where entitled) placement outcomes.
-- Filters and date ranges support targeted operational reviews; available outputs include student PDF reports and batch/report CSV exports.
-- Readiness is a versioned weighted score across competency indicators, with configurable workspace thresholds. Placement outcome evaluation is descriptive and requires recorded outcomes; it is not a calibrated probability or hiring recommendation.
+- Students see individual assessment trends, competency factors, topic performance, and a personal next-skill focus based on their lowest-scoring domain.
+- College administrators see batch readiness distribution and workspace-level analytics. Trainers see analytics within their assigned scope.
+- Readiness thresholds and skill indicators support training guidance; they are not validated hiring or placement predictions.
 
-### 7. Optional AI assistance
+### 7. Reports and placement certificate
 
-- When explicitly enabled and configured, Gemini can provide student recommendations and trainer batch summaries.
-- The server has deterministic/heuristic fallback responses when external AI is not enabled or available; fallback output is not model-generated.
-- Successful provider usage is metered against workspace AI credits. AI output and readiness indicators are advisory and should not drive admissions, hiring, discipline, or placement decisions.
+- Authorized staff can review activity, assessment, interview, and available placement-outcome reports, with supported CSV and PDF exports.
+- Students can review their placement-readiness certificate. A score of 70% unlocks the clear certificate and PDF download; below that threshold, students see a masked certificate and draft preview.
 
-### 8. Workspace plans, usage, and billing
+### 8. Platform administration and shared content releases
 
-- The plan catalog defines features and limits for Pilot, Campus, and Campus Plus, including active-student, trainer-seat, batch, and AI-credit allowances.
-- College administrators can view subscription status, plan period, and usage. Eligible administrators can start Razorpay subscription checkout, cancel at period end, and access payment/invoice history.
-- Server-side entitlement checks gate selected actions and features. Billing requires configured Razorpay credentials, approved plan prices, and verified webhooks. Tax/GST calculation and invoice-address self-service are not included.
+- The separate platform console manages college workspaces, workspace lifecycle, administrator invitations, plans, subscriptions, platform accounts, and audit history.
+- Platform administrators can author curriculum materials and assessment templates, organize them by roadmap day, preview and edit a draft in an overlay editor, publish versioned releases, apply a release to selected colleges, inspect rollout status, and roll back by applying a previous release.
+- Shared-content rollout preserves college customizations and student progress according to the release workflow.
+- Platform administrator sign-in currently uses email and password without an authenticator-code step.
 
-### 9. Platform operations console and shared content
+### 9. Plans, usage, and billing
 
-- A separate MFA-protected `/platform-admin` console supports workspace provisioning/lifecycle, administrator invitations, plan configuration, subscription changes/history, platform-admin management, and audit review.
-- Platform operators can draft and publish versioned shared curriculum materials and assessment sets, apply releases to selected colleges, inspect rollout history, and roll back through a new application operation.
-- Platform operations are designed around workspace-level metadata and do not grant access to student learning records.
+- Pilot, Campus, and Campus Plus plans define features and limits for students, staff, batches, and AI usage. The Pilot catalog is configured for 100 active students by default.
+- College administrators can review plan status and usage. Where billing is configured, they can start Razorpay subscription checkout, cancel at period end, and review payment and invoice history.
+- Server-side entitlement checks gate applicable plan features and limits.
 
-### 10. Account email and operational support
+### 10. AI guidance and account communications
 
-- When Resend is configured, the app can send invitations and supported account lifecycle messages; email attempt status/errors are stored for workspace administrators to inspect.
-- Health/readiness endpoints, request IDs, MySQL migrations, demo seeding, and database backup commands support deployment and operations.
-- Email provider acceptance is recorded; it does not confirm inbox delivery. Bounce synchronization and scheduled interview/calendar reminders are not implemented.
+- When configured and explicitly enabled, Gemini can generate personalized student recommendations and trainer summaries. Local rule-based guidance is available as a fallback.
+- AI recommendations and readiness indicators are advisory and intended for training guidance.
+- When Resend is configured, the app can deliver invitations and supported account lifecycle messages and record delivery attempts.
+
+### 11. Operational support
+
+- MySQL persistence and migrations support workspaces, accounts, curriculum progress, assessments, submissions, interviews, audit records, subscriptions, and related activity.
+- Health and readiness endpoints, request IDs, database backup tooling, and demo data support deployment and operations.
 
 ## Top use cases
 
-| # | Use case | Primary roles | Typical workflow | Outcome |
-|---|---|---|---|---|
-| 1 | **Run a student through a placement-readiness program** | Student, trainer | Student follows the 40-day roadmap, reviews materials, completes learning checks and assigned assessments, then reviews scores and feedback. | The student has a persistent view of learning activity, assessment results, and readiness factors. |
-| 2 | **Set up a college cohort** | College administrator, trainer | Create a batch, invite students, assign the trainer, and let the trainer open the assigned batch. | The college can organize its cohort and give staff scoped access to student progress. |
-| 3 | **Find students who need support** | Trainer, college administrator | Review batch analytics and at-risk/readiness indicators, inspect student factors, then plan and track follow-up. | Staff can target coaching and practice using visible training signals. |
-| 4 | **Evaluate an assessment attempt** | Student, trainer | Student submits an MCQ or coding attempt; the system scores supported questions; trainer reviews submissions and releases feedback/results. | Attempt history and feedback are available to the student and authorized staff. |
-| 5 | **Conduct a mock interview cycle** | College administrator, panelist, student | Add panelist, schedule an interview, have the assigned panelist submit a rubric evaluation, then let the student review results and follow-up. | The interview appointment and evaluation are connected across roles and available for reporting. |
-| 6 | **Prepare a placement-program review** | College administrator | Filter activity, assessment, interview, or placement-outcome reports and export a CSV or student PDF. | Staff can share a scoped snapshot for internal program follow-up. |
-| 7 | **Operate multiple college customers** | Platform administrator | Provision a workspace, invite its administrator, configure plan/status, review usage and audit history. | Platform operations can support colleges without mixing their tenant data. |
-| 8 | **Distribute centrally maintained learning content** | Platform administrator, college administrator | Create and publish a shared-content release, apply it to a selected workspace, inspect the result, and roll back if needed. | Colleges can receive versioned central materials while retaining local student progress and workspace customizations. |
-| 9 | **Manage a college subscription** | College administrator, platform administrator | Review plan and usage, select a priced plan and complete Razorpay authorization, then review invoice/payment history or schedule cancellation. | Subscription state and entitlements can be managed through the configured billing provider. |
-| 10 | **Onboard and recover user accounts** | College administrator, platform administrator, user | Issue an invitation or reset link, activate/deactivate membership, and inspect recorded account email attempts. | Staff can manage access and users can recover accounts through one-time flows. |
+| Use case | Primary roles | Typical workflow | Outcome |
+|---|---|---|---|
+| **Guide a student through placement preparation** | Student, trainer | Follow the 40-day roadmap, review materials, complete learning checks and assessments, then review results and feedback. | Student progress, assessment history, and readiness factors are available in one place. |
+| **Set up a college cohort** | College administrator, trainer | Create a batch, invite students, assign trainers, and manage scoped access. | The college can organize a cohort and give staff access to the records they need. |
+| **Run and review assessments** | Student, trainer, college administrator | Publish an assessment, take attempts, review the best score and attempt history, and release trainer feedback. | Assessment activity and results are visible to the student and authorized staff. |
+| **Coach from student performance** | Student, trainer | Review personal topic and skill performance, identify a next focus area, and direct practice toward that area. | Follow-up is based on the student’s recorded learning and assessment results. |
+| **Conduct a mock interview cycle** | College administrator, panelist, student | Schedule an interview, complete a rubric evaluation, and let the student review scores and follow-up. | Interview schedules and evaluations are linked across authorized roles. |
+| **Award a readiness certificate** | Student | Reach the 70% readiness threshold and download the unlocked certificate PDF. | Students can view and download the certificate after qualification. |
+| **Manage and distribute shared learning content** | Platform administrator, college administrator | Author and publish a content release, apply it to selected colleges, and manage visibility for students. | Colleges receive centrally maintained materials while retaining student progress. |
+| **Monitor a college cohort** | College administrator, trainer | Review batch readiness, student progress, assessment activity, and interview reports; export supported reports. | Staff can plan training follow-up using workspace-scoped information. |
+| **Operate the platform across colleges** | Platform administrator | Provision workspaces, invite administrators, manage plans and subscriptions, publish shared content, and review audit history. | Platform operations remain separate from college-level student record access. |
 
-## Mind map: student placement-readiness journey
+## External services and availability notes
 
-```mermaid
-mindmap
-  root((Student placement readiness))
-    Goal
-      Prepare for placement drives
-      Build skills across the 40-day roadmap
-      Track progress and identify next steps
-    Start
-      Sign in to college workspace
-      Open student dashboard
-      Review assigned learning and assessments
-    Learn
-      Follow 40-day curriculum
-        Technical training: days 1-18
-        Aptitude and reasoning: days 19-26
-        HR and communication: days 27-30
-        Technical revision and core CS: days 31-36
-        Placement simulation: days 37-40
-      Open learning materials
-        Readings
-        Videos
-        PDF links
-      Complete learning checks
-      Save supported day and material progress
-    Practice and assess
-      Open assigned assessment
-      Answer supported question types
-        Multiple choice
-        Coding questions
-      Submit attempt
-      Review score and released results
-    Get feedback
-      Review trainer feedback
-      Review interview schedule and evaluation
-      Identify strengths and development areas
-    Track readiness
-      Check progress on dashboard
-      Review competency factors
-        Coding and DSA
-        Aptitude and reasoning
-        SQL and CS fundamentals
-        Communication
-        Technical and HR interview
-      Use readiness indicators as training guidance
-      Choose next learning or practice action
-    Outcome
-      Persistent learning activity
-      Assessment history and results
-      Visible feedback and readiness factors
-      Clear next step for preparation
-```
+| Service | Purpose | Deployment requirement or boundary |
+|---|---|---|
+| **Judge0-compatible service** | Coding assessment and sandbox execution | Must be hosted separately and configured with a server-side URL and any required authentication. Public endpoints may not provide guaranteed capacity or uptime. |
+| **Google Gemini** | Optional AI recommendations and summaries | Requires a Gemini key and explicit external-processing enablement. Student data is sent to the provider when this feature is enabled. |
+| **Resend** | Invitation and account emails | Requires an API key, verified sender, and public application URL. Provider acceptance does not confirm inbox delivery. |
+| **Razorpay** | Subscription checkout and payment records | Requires an active merchant account, configured prices, server credentials, and verified webhooks. |
 
-## Role summary
+## Product boundaries
 
-| Role | Main jobs |
-|---|---|
-| **Student** | Follow assigned curriculum, take assessments, track personal progress, review interview feedback and readiness details, and maintain permitted profile fields. |
-| **Trainer** | Work with assigned batches, monitor progress, manage permitted learning/assessment activity, review submissions, and give feedback/evaluations. |
-| **Interview panelist** | View assigned interviews and submit evaluation rubrics and feedback. |
-| **College administrator** | Configure a workspace, manage members/batches/materials/interviews, inspect reports, and manage subscription/billing. |
-| **Platform administrator** | Provision and support workspaces, manage plans/subscriptions/shared content/platform accounts, and review platform audit information. |
+- Readiness and AI guidance are for training support, not admissions, hiring, placement decisions, or guarantees.
+- ATS, recruiter, college SIS, and other roster integrations are not implemented.
+- Email, AI, billing, and coding depend on their provider configuration; code being present does not mean those services are ready in every deployment.
+- The Pilot plan currently defaults to 100 active students; confirm the deployed plan and capacity before inviting a cohort.
 
-## Important implementation boundaries
+## Related project documentation
 
-- Judge0, Resend, Gemini, and Razorpay are external services; the corresponding environment credentials and provider-side setup are required.
-- Coding assessment execution is isolated in a separately hosted Judge0 service; it is not run inside the TalentEdge web server.
-- Gemini external processing is disabled unless explicitly enabled. Readiness is deterministic and advisory; outcome metrics depend on labeled historical outcomes and are descriptive.
-- Some visible UI areas remain sample, derived, or partially persisted; verify the owning screen and API before treating every control as a full data-management workflow.
-- Recruiter/ATS synchronization and college-system roster integration are not implemented.
-- For detailed scope and setup, see [FEATURE_GUIDE.md](FEATURE_GUIDE.md), [API_AUTHORIZATION.md](API_AUTHORIZATION.md), [AI_GOVERNANCE.md](AI_GOVERNANCE.md), and [V1_PILOT_DEPLOYMENT_CHECKLIST.md](V1_PILOT_DEPLOYMENT_CHECKLIST.md).
+- [Feature guide](FEATURE_GUIDE.md)
+- [API authorization map](API_AUTHORIZATION.md)
+- [AI governance](AI_GOVERNANCE.md)
+- [Pilot deployment checklist](V1_PILOT_DEPLOYMENT_CHECKLIST.md)
+- [Operations runbook](OPERATIONS_RUNBOOK.md)
