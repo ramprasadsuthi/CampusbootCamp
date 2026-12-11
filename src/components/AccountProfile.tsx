@@ -101,8 +101,8 @@ export const AccountProfile: React.FC<AccountProfileProps> = ({ session, onSessi
     event.preventDefault();
     setPasswordError('');
     setPasswordMessage('');
-    if (newPassword.length < 12) {
-      setPasswordError('Use at least 12 characters for your new password.');
+    if (newPassword.length < 8) {
+      setPasswordError('Use at least 8 characters for your new password.');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -187,7 +187,7 @@ export const AccountProfile: React.FC<AccountProfileProps> = ({ session, onSessi
       <form onSubmit={savePassword} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <div className="border-b border-slate-100 px-5 py-4 dark:border-slate-800">
           <h2 className="font-bold text-slate-900 dark:text-white">Change password</h2>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Choose a new password with at least 12 characters.</p>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Choose a new password with at least 8 characters.</p>
         </div>
         <div className="space-y-4 p-5 sm:p-6">
           <label className="block max-w-xl space-y-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
@@ -197,11 +197,11 @@ export const AccountProfile: React.FC<AccountProfileProps> = ({ session, onSessi
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block space-y-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
               New password
-              <input className={inputClass} type={showPasswords ? 'text' : 'password'} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} minLength={12} maxLength={256} required autoComplete="new-password" />
+              <input className={inputClass} type={showPasswords ? 'text' : 'password'} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} minLength={8} maxLength={256} required autoComplete="new-password" />
             </label>
             <label className="block space-y-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
               Confirm new password
-              <input className={inputClass} type={showPasswords ? 'text' : 'password'} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} minLength={12} maxLength={256} required autoComplete="new-password" />
+              <input className={inputClass} type={showPasswords ? 'text' : 'password'} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} minLength={8} maxLength={256} required autoComplete="new-password" />
             </label>
           </div>
           <button type="button" onClick={() => setShowPasswords((value) => !value)} className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-indigo-600" aria-label={showPasswords ? 'Hide passwords' : 'Show passwords'}>

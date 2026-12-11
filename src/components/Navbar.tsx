@@ -14,6 +14,7 @@ import { AuthenticatedSession } from '../types/auth';
 
 interface NavbarProps {
   currentRole: UserRole;
+  activeTab: string;
   session: AuthenticatedSession;
   onSignOut: () => void;
   onOpenAccountProfile: () => void;
@@ -31,6 +32,7 @@ interface NavbarProps {
 
 export const Navbar: React.FC<NavbarProps> = ({
   currentRole,
+  activeTab,
   session,
   onSignOut,
   onOpenAccountProfile,
@@ -90,7 +92,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
 
         {/* Candidate switcher for authorized workspace staff */}
-        {currentRole !== 'student' && students.length > 0 && (
+        {currentRole !== 'student' && !(currentRole === 'admin' && activeTab === 'analytics') && students.length > 0 && (
           <div className="relative hidden md:block">
             <select
               id="student-switcher-select"

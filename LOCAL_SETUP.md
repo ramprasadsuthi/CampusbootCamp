@@ -63,7 +63,7 @@ Platform administrators use a separate account store and session. Sign-in curren
    npm run platform-admin:create
    ```
 
-   The command asks for a name, email, and password of at least 12 characters.
+   The command asks for a name, email, and password of at least 8 characters.
 3. Sign in at `http://127.0.0.1:3000/platform-admin` with the platform email and password.
 4. Use **Platform Admins** to generate an invitation link for another administrator. Email delivery is attempted when Resend is configured; otherwise deliver the one-time link through an approved channel. Invitees set their name and password before signing in.
 

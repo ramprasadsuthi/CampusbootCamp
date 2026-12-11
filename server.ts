@@ -290,6 +290,8 @@ function parseStoredJson<T>(value: unknown, fallback: T): T {
 async function getPlanDefinitionFromDb(db: any, planId: string): Promise<SubscriptionPlanDefinition> {
   const [rows]: any = await db.execute('SELECT id, name, description, limitsJson, featuresJson FROM PlatformSubscriptionPlans WHERE id = ? LIMIT 1', [planId]);
   if (!rows.length) return getPlanDefinition(planId);
+  const features = parseStoredJson<PlanFeature[]>(rows[0].featuresJson, []);
+  if (planId === 'pilot' && !features.includes('college_analytics')) features.push('college_analytics');
   return {
     id: rows[0].id,
     name: rows[0].name,
@@ -298,7 +300,7 @@ async function getPlanDefinitionFromDb(db: any, planId: string): Promise<Subscri
     monthlyPricePaise: null,
     annualPricePaise: null,
     limits: parseStoredJson<PlanLimit[]>(rows[0].limitsJson, []),
-    features: parseStoredJson<PlanFeature[]>(rows[0].featuresJson, []),
+    features,
   };
 }
 
@@ -747,7 +749,7 @@ function validEmail(email: unknown): email is string {
 }
 
 function validPassword(password: unknown): password is string {
-  return typeof password === 'string' && password.length >= 12 && password.length <= 256;
+  return typeof password === 'string' && password.length >= 8 && password.length <= 256;
 }
 
 async function createSession(userId: string, workspaceId: string, res: Response) {
@@ -852,7 +854,7 @@ app.post('/api/auth/register-workspace', async (req, res) => {
   if (!registrationEnabled) return res.status(403).json({ error: 'College self-registration is disabled.' });
   const { workspaceName, name, email, password } = req.body || {};
   if (typeof workspaceName !== 'string' || workspaceName.trim().length < 2 || workspaceName.length > 191 || typeof name !== 'string' || name.trim().length < 2 || name.length > 191 || !validEmail(email) || !validPassword(password)) {
-    return res.status(400).json({ error: 'Enter a college name, your full name, a valid email, and a password with at least 12 characters.' });
+    return res.status(400).json({ error: 'Enter a college name, your full name, a valid email, and a password with at least 8 characters.' });
   }
   const connection = await pool.getConnection();
   try {
@@ -900,7 +902,7 @@ app.post('/api/auth/bootstrap', async (req, res) => {
     return res.status(403).json({ error: 'Invalid setup token' });
   }
   if (typeof name !== 'string' || name.trim().length < 2 || name.length > 191 || !validEmail(email) || !validPassword(password)) {
-    return res.status(400).json({ error: 'Enter your name, a valid email, and a password with at least 12 characters.' });
+    return res.status(400).json({ error: 'Enter your name, a valid email, and a password with at least 8 characters.' });
   }
   try {
     const connection = await pool.getConnection();
@@ -998,7 +1000,7 @@ app.post('/api/auth/login', async (req, res) => {
 app.post('/api/auth/accept-invitation', async (req, res) => {
   const { token, name, password } = req.body || {};
   if (typeof token !== 'string' || token.length < 32 || typeof name !== 'string' || name.trim().length < 2 || !validPassword(password)) {
-    return res.status(400).json({ error: 'Invitation, name, or password is invalid. Passwords must be at least 12 characters.' });
+    return res.status(400).json({ error: 'Invitation, name, or password is invalid. Passwords must be at least 8 characters.' });
   }
   const connection = await pool.getConnection();
   try {
@@ -1105,7 +1107,7 @@ app.post('/api/auth/accept-invitation', async (req, res) => {
 app.post('/api/auth/reset-password', async (req, res) => {
   const { token, newPassword } = req.body || {};
   if (typeof token !== 'string' || token.length < 32 || !validPassword(newPassword)) {
-    return res.status(400).json({ error: 'The reset link or new password is invalid. Use at least 12 characters.' });
+    return res.status(400).json({ error: 'The reset link or new password is invalid. Use at least 8 characters.' });
   }
   const connection = await pool.getConnection();
   try {
@@ -1181,7 +1183,7 @@ app.post('/api/auth/change-password', requireWorkspacePermission('profile.update
   const auth = (req as AuthenticatedRequest).auth!;
   const { currentPassword, newPassword } = req.body || {};
   if (!validPassword(newPassword) || typeof currentPassword !== 'string') {
-    return res.status(400).json({ error: 'The new password must be at least 12 characters.' });
+    return res.status(400).json({ error: 'The new password must be at least 8 characters.' });
   }
   try {
     const [rows]: any = await pool.execute('SELECT passwordHash, name, email FROM Users WHERE id = ?', [auth.userId]);
@@ -1286,7 +1288,7 @@ app.get('/api/platform/auth/invitations/:token', async (req, res) => {
 app.post('/api/platform/auth/invitations/accept', async (req, res) => {
   const { token, name, password } = req.body || {};
   if (typeof token !== 'string' || token.length < 32 || typeof name !== 'string' || name.trim().length < 2 || !validPassword(password)) {
-    return res.status(400).json({ error: 'Provide your name and a password of at least 12 characters.' });
+    return res.status(400).json({ error: 'Provide your name and a password of at least 8 characters.' });
   }
   const connection = await pool.getConnection();
   try {
@@ -1333,7 +1335,7 @@ app.get('/api/platform/workspace-invitations/:token', async (req, res) => {
 
 app.post('/api/platform/workspace-invitations/accept', async (req, res) => {
   const { token, name, password } = req.body || {};
-  if (typeof token !== 'string' || token.length < 32 || typeof name !== 'string' || name.trim().length < 2 || !validPassword(password)) return res.status(400).json({ error: 'Enter your name and a password with at least 12 characters.' });
+  if (typeof token !== 'string' || token.length < 32 || typeof name !== 'string' || name.trim().length < 2 || !validPassword(password)) return res.status(400).json({ error: 'Enter your name and a password with at least 8 characters.' });
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
@@ -1872,7 +1874,7 @@ app.get('/api/platform/audit', requirePlatformPermission('platform.operations.re
 app.get('/api/platform/plans', requirePlatformPermission('platform.plans.manage'), async (_req, res) => {
   try {
     const [rows]: any = await pool.query('SELECT id, name, description, limitsJson, featuresJson, monthlyPricePaise, annualPricePaise, isActive, DATE_FORMAT(updatedAt, \'%Y-%m-%d %H:%i:%s\') AS updatedAt FROM PlatformSubscriptionPlans ORDER BY FIELD(id, \'pilot\', \'campus\', \'campus_plus\')');
-    res.json(rows.map((row: any) => ({ id: row.id, name: row.name, description: row.description, monthlyPricePaise: row.monthlyPricePaise === null ? null : Number(row.monthlyPricePaise), annualPricePaise: row.annualPricePaise === null ? null : Number(row.annualPricePaise), limits: parseStoredJson<PlanLimit[]>(row.limitsJson, []), features: parseStoredJson<PlanFeature[]>(row.featuresJson, []), isActive: Boolean(row.isActive), updatedAt: row.updatedAt })));
+    res.json(rows.map((row: any) => ({ id: row.id, name: row.name, description: row.description, monthlyPricePaise: row.monthlyPricePaise === null ? null : Number(row.monthlyPricePaise), annualPricePaise: row.annualPricePaise === null ? null : Number(row.annualPricePaise), limits: parseStoredJson<PlanLimit[]>(row.limitsJson, []), features: row.id === 'pilot' ? [...new Set([...parseStoredJson<PlanFeature[]>(row.featuresJson, []), 'college_analytics'])] : parseStoredJson<PlanFeature[]>(row.featuresJson, []), isActive: Boolean(row.isActive), updatedAt: row.updatedAt })));
   } catch (error) {
     console.error('Subscription plan catalog query failed:', error);
     res.status(500).json({ error: 'Could not load subscription plans. Apply the latest database migration.' });
@@ -5243,6 +5245,32 @@ app.get('/api/students/:id/interviews', requireWorkspacePermission('interview.re
   } catch (error) {
     console.error('Interview history query failed:', error);
     res.status(500).json({ error: 'Could not load interview history.' });
+  }
+});
+
+app.get('/api/analytics/batches', requireWorkspacePermission('analytics.read_workspace'), async (req, res) => {
+  const auth = (req as AuthenticatedRequest).auth!;
+  if (auth.role !== 'college_admin') return res.status(403).json({ error: 'College administrator access is required.' });
+  try {
+    const [rows]: any = await pool.execute(
+      `SELECT sp.batchId, b.name AS batchName,
+              DATE_FORMAT(DATE_SUB(DATE(s.submittedAt), INTERVAL WEEKDAY(s.submittedAt) DAY), '%Y-%m-%d') AS weekStart,
+              AVG(s.percentage) AS averageScore,
+              COUNT(DISTINCT s.studentId) AS studentCount,
+              COUNT(*) AS attemptCount
+       FROM Submissions s
+       JOIN WorkspaceStudentProfiles sp ON sp.workspaceId = s.workspaceId AND sp.userId = s.studentId
+       JOIN WorkspaceMemberships wm ON wm.workspaceId = sp.workspaceId AND wm.userId = sp.userId AND wm.role = 'student' AND wm.status = 'active'
+       JOIN Batches b ON b.workspaceId = sp.workspaceId AND b.id = sp.batchId AND b.isArchived = 0
+       WHERE s.workspaceId = ? AND s.submittedAt >= DATE_SUB(CURDATE(), INTERVAL 12 WEEK)
+       GROUP BY sp.batchId, b.name, weekStart
+       ORDER BY weekStart ASC, b.name ASC`,
+      [auth.workspaceId],
+    );
+    res.json(rows.map((row: any) => ({ batchId: row.batchId, batchName: row.batchName, weekStart: row.weekStart, averageScore: Number(row.averageScore) || 0, studentCount: Number(row.studentCount) || 0, attemptCount: Number(row.attemptCount) || 0 })));
+  } catch (error) {
+    console.error('Batch analytics trend query failed:', error);
+    res.status(500).json({ error: 'Could not load batch assessment trends.' });
   }
 });
 

@@ -207,6 +207,24 @@ export async function fetchAnalyticsDashboard(studentId: string): Promise<Analyt
   return await response.json();
 }
 
+export interface BatchAnalyticsTrendPoint {
+  batchId: string;
+  batchName: string;
+  weekStart: string;
+  averageScore: number;
+  studentCount: number;
+  attemptCount: number;
+}
+
+export async function fetchBatchAnalyticsTrend(): Promise<BatchAnalyticsTrendPoint[]> {
+  const response = await fetch('/api/analytics/batches');
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.error || `Could not load batch analytics (HTTP ${response.status}).`);
+  }
+  return await response.json();
+}
+
 export async function fetchBatches(): Promise<any[]> {
   const res = await fetch('/api/batches');
   if (!res.ok) throw new Error(`HTTP ${res.status}`);

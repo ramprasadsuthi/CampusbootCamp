@@ -158,7 +158,7 @@ export const SUBSCRIPTION_PLANS: readonly SubscriptionPlanDefinition[] = [
     currency: 'INR',
     monthlyPricePaise: null,
     annualPricePaise: null,
-    features: [...sharedCoreFeatures, 'ai_insights'],
+    features: [...sharedCoreFeatures, 'ai_insights', 'college_analytics'],
     limits: limits(100, 5, 3, 500),
   },
   {

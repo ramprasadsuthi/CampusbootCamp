@@ -515,6 +515,10 @@ export default function App() {
           student={selectedStudent}
           isCollegeAdmin={currentRole === 'admin'}
           isStudent={currentRole === 'student'}
+          students={students}
+          batches={batches}
+          atRiskBelow={workspaceSettings.atRiskBelow}
+          tierOneAtOrAbove={workspaceSettings.tierOneAtOrAbove}
           onOpenAssessments={() => setActiveTab('assessments')}
         />;
 
@@ -615,6 +619,7 @@ export default function App() {
       {/* Top Navbar */}
       <Navbar
         currentRole={currentRole}
+        activeTab={activeTab}
         session={session}
         onSignOut={handleSignOut}
         onOpenAccountProfile={() => setActiveTab('account_profile')}

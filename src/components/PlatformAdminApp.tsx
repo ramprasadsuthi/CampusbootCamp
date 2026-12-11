@@ -1,6 +1,6 @@
 import React, { FormEvent, useEffect, useState } from 'react';
 import { SharedContentLibrary } from './SharedContentLibrary';
-import { Activity, AlertTriangle, ArrowLeft, ArrowUpRight, Building2, CheckCircle2, Copy, CreditCard, LoaderCircle, LogOut, Plus, Search, Shield, ShieldCheck, Users } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowLeft, ArrowUpRight, Building2, CheckCircle2, Copy, CreditCard, Eye, EyeOff, LoaderCircle, LogOut, Plus, Search, Shield, ShieldCheck, Users } from 'lucide-react';
 import { acceptCollegeAdminInvite, acceptPlatformAdminInvite, applySharedContent, createPlatformAdminInvitation, createPlatformWorkspace, createSharedContentDraft, getCollegeAdminInvite, getPlatformAdminInvite, getPlatformAdmins, getPlatformAuditEvents, getPlatformOverview, getPlatformPlans, getPlatformSession, getPlatformSubscriptionHistory, getPlatformWorkspace, getPlatformWorkspaces, getSharedContentApplications, getSharedContentRollout, getSharedContentVersion, getSharedContentVersions, inviteWorkspaceAdmin, platformLogin, platformLogout, publishSharedContent, resendWorkspaceAdminInvitation, revokeWorkspaceAdminInvitation, rollbackSharedContent, savePlatformPlan, saveSharedContentDraft, setPlatformAdminStatus, setPlatformWorkspaceStatus, setPlatformWorkspaceCurriculumMaterials, updatePlatformWorkspaceSubscription, SharedContentApplication, SharedContentRollout, SharedMaterialDraft, SharedContentVersion, PlatformPlan, PlatformSubscriptionChange } from '../services/platformAdmin';
 import { PlatformWorkspace } from '../services/platformAdmin';
 
@@ -26,6 +26,7 @@ export const PlatformAdminApp: React.FC = () => {
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [collegeWorkspaceName, setCollegeWorkspaceName] = useState('');
   const [inviteLink, setInviteLink] = useState('');
   const [platformAdminEmail, setPlatformAdminEmail] = useState('');
@@ -150,7 +151,7 @@ export const PlatformAdminApp: React.FC = () => {
     {inviteToken && <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">Invited email: <strong>{email || 'Loading…'}</strong></p>}
     {!collegeInviteToken && !inviteToken && <label className="block text-xs font-semibold text-slate-600">Email<input required type="email" autoComplete="username" className={`${inputClass} mt-1`} value={email} onChange={(event) => setEmail(event.target.value)}/></label>}
     {(collegeInviteToken || inviteToken) && <label className="block text-xs font-semibold text-slate-600">Full name<input required minLength={2} autoComplete="name" className={`${inputClass} mt-1`} value={name} onChange={(event) => setName(event.target.value)}/></label>}
-    <label className="block text-xs font-semibold text-slate-600">Password<input required minLength={12} type="password" autoComplete="current-password" className={`${inputClass} mt-1`} value={password} onChange={(event) => setPassword(event.target.value)}/><span className="mt-1 block text-[11px] text-slate-400">At least 12 characters.</span></label>
+    <label className="block text-xs font-semibold text-slate-600">Password<span className="relative mt-1 block"><input required minLength={8} type={showPassword ? 'text' : 'password'} autoComplete={collegeInviteToken || inviteToken ? 'new-password' : 'current-password'} className={`${inputClass} pr-11`} value={password} onChange={(event) => setPassword(event.target.value)}/><button type="button" onClick={() => setShowPassword((shown) => !shown)} aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-500 hover:text-indigo-600">{showPassword ? <EyeOff size={17} aria-hidden="true"/> : <Eye size={17} aria-hidden="true"/>}</button></span><span className="mt-1 block text-[11px] text-slate-400">At least 8 characters.</span></label>
 
     {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
     {notice && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}

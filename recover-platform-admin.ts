@@ -57,7 +57,7 @@ async function main() {
     if (confirmation !== phrase) throw new Error('Recovery canceled; no account changes were made.');
 
     const password = await askSecret('New password (12+ characters): ', rl);
-    if (password.length < 12 || password.length > 256) throw new Error('Use a password between 12 and 256 characters.');
+    if (password.length < 8 || password.length > 256) throw new Error('Use a password between 8 and 256 characters.');
     const connection = await pool.getConnection();
     try {
       await connection.beginTransaction();

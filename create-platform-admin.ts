@@ -50,7 +50,7 @@ async function main() {
     const name = (await rl.question('Full name: ')).trim();
     const email = (await rl.question('Email: ')).trim().toLowerCase();
     const password = await askSecret('Password (12+ characters): ', rl);
-    if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 12) throw new Error('Enter a name, valid email, and password with at least 12 characters.');
+    if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8) throw new Error('Enter a name, valid email, and password with at least 8 characters.');
     const id = randomUUID();
     await pool.execute(
       'INSERT INTO PlatformAdminAccounts (id, name, email, passwordHash) VALUES (?, ?, ?, ?)',
